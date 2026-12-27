@@ -1,15 +1,12 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet
-} from 'react-native';
+import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useGroceryStore } from '../store';
 import storesData from '../data/stores.json';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
+import Screen from '../components/Screen';
+import FadeIn from '../components/FadeIn';
+import PressableScale from '../components/PressableScale';
 
 export default function StoreSelectScreen({ navigation }) {
   const selectedStoreId = useGroceryStore((state) => state.selectedStoreId);
@@ -21,83 +18,66 @@ export default function StoreSelectScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
+    <Screen
+      title="Choose a store"
+      subtitle="The list and route will follow this layout."
+      onBack={() => navigation.goBack()}
+    >
       <FlatList
         data={storesData.stores}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={[
-              styles.storeCard,
-              selectedStoreId === item.id && styles.storeCardSelected
-            ]}
-            onPress={() => handleSelectStore(item.id)}
-          >
-            <View style={styles.storeRow}>
-              <View style={styles.storeCopy}>
-                <Text style={styles.storeName}>{item.name}</Text>
-                <Text style={styles.storeChain}>{item.chain}</Text>
-                <Text style={styles.regionTag}>{item.regions.join(', ')}</Text>
-              </View>
-              {selectedStoreId === item.id && (
-                <Ionicons name="checkmark-circle" size={28} color={colors.success} />
-              )}
-            </View>
-          </TouchableOpacity>
-        )}
+        renderItem={({ item, index }) => {
+          const selected = selectedStoreId === item.id;
+          return (
+            <FadeIn delay={index * 50}>
+              <PressableScale
+                style={[styles.storeCard, selected && styles.storeCardSelected]}
+                onPress={() => handleSelectStore(item.id)}
+              >
+                <View style={styles.storeCopy}>
+                  <Text style={styles.storeName}>{item.name}</Text>
+                  <Text style={styles.storeMeta}>{item.regions.join(', ')}</Text>
+                </View>
+                {selected ? (
+                  <Ionicons name="checkmark-circle" size={24} color={colors.accent} />
+                ) : (
+                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                )}
+              </PressableScale>
+            </FadeIn>
+          );
+        }}
       />
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    padding: 16,
-    maxWidth: 720,
-    width: '100%',
-    alignSelf: 'center'
-  },
   storeCard: {
     backgroundColor: colors.surface,
-    padding: 16,
-    marginBottom: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.border
-  },
-  storeCardSelected: {
-    borderColor: colors.accent,
-    backgroundColor: colors.surfaceSelected
-  },
-  storeRow: {
+    padding: 18,
+    marginBottom: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
     flexDirection: 'row',
     alignItems: 'center'
+  },
+  storeCardSelected: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accent
   },
   storeCopy: {
     flex: 1
   },
   storeName: {
-    color: colors.accent,
+    color: colors.ink,
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '700',
     marginBottom: 4
   },
-  storeChain: {
+  storeMeta: {
     color: colors.muted,
-    fontSize: 13,
-    marginBottom: 8
-  },
-  regionTag: {
-    backgroundColor: colors.accent,
-    color: colors.onAccent,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    fontSize: 11,
-    fontWeight: 'bold',
-    alignSelf: 'flex-start',
-    overflow: 'hidden'
+    fontSize: 13
   }
 });

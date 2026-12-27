@@ -1,16 +1,12 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { useGroceryStore } from '../store';
 import storesData from '../data/stores.json';
-import { colors } from '../theme';
+import { colors, fonts, radius } from '../theme';
 import { confirmAction } from '../utils/confirm';
+import Screen from '../components/Screen';
+import FadeIn from '../components/FadeIn';
+import PressableScale from '../components/PressableScale';
 
 export default function HistoryScreen({ navigation }) {
   const lists = useGroceryStore((state) => state.lists);
@@ -20,127 +16,115 @@ export default function HistoryScreen({ navigation }) {
 
   const handleOpenList = (listId) => {
     setCurrentList(listId);
-    navigation.getParent()?.navigate('Home');
+    navigation.getParent()?.navigate('Home', { screen: 'ListHome' });
   };
 
   const handleDeleteList = async (listId) => {
-    const confirmed = await confirmAction(
-      'Delete list',
-      'This cannot be undone.',
-      'Delete'
-    );
+    const confirmed = await confirmAction('Delete list', 'This cannot be undone.', 'Delete');
     if (confirmed) deleteList(listId);
   };
 
-  if (lists.length === 0) {
-    return (
-      <View style={[styles.container, styles.emptyContainer]}>
-        <Text style={styles.emptyText}>No shopping history yet</Text>
-      </View>
-    );
-  }
-
   return (
-    <View style={styles.container}>
+    <Screen title="Past lists" subtitle="Open a list to keep shopping, or clear out old trips.">
       <FlatList
         data={[...lists].reverse()}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const store = storesData.stores.find((entry) => entry.id === item.storeId);
+          const packed = item.items.filter((entry) => entry.checked).length;
           const isCurrent = item.id === currentListId;
           return (
-            <View style={[styles.listCard, isCurrent && styles.listCardCurrent]}>
-              <Text style={styles.listName}>{item.name}</Text>
-              <Text style={styles.listInfo}>
-                {item.items.length} {item.items.length === 1 ? 'item' : 'items'}
-                {' · '}
-                {store ? store.name : 'No store'}
-                {' · '}
-                {new Date(item.createdAt).toLocaleDateString()}
-                {isCurrent ? ' · Current' : ''}
-              </Text>
-              <View style={styles.listButtons}>
-                <TouchableOpacity
-                  style={styles.button}
-                  onPress={() => handleOpenList(item.id)}
-                >
-                  <Ionicons name="open-outline" size={16} color={colors.accent} />
-                  <Text style={styles.buttonText}>Open</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.button}
-                  onPress={() => handleDeleteList(item.id)}
-                >
-                  <Ionicons name="trash" size={16} color={colors.danger} />
-                  <Text style={[styles.buttonText, { color: colors.danger }]}>Delete</Text>
-                </TouchableOpacity>
+            <FadeIn delay={index * 45}>
+              <View style={[styles.card, isCurrent && styles.cardCurrent]}>
+                <Text style={styles.name}>{item.name}</Text>
+                <Text style={styles.meta}>
+                  {packed}/{item.items.length} packed
+                  {' · '}
+                  {store ? store.name : 'No store'}
+                  {' · '}
+                  {new Date(item.createdAt).toLocaleDateString()}
+                  {isCurrent ? ' · Current' : ''}
+                </Text>
+                <View style={styles.actions}>
+                  <PressableScale style={styles.openButton} onPress={() => handleOpenList(item.id)}>
+                    <Text style={styles.openText}>Open</Text>
+                  </PressableScale>
+                  <PressableScale style={styles.deleteButton} onPress={() => handleDeleteList(item.id)}>
+                    <Text style={styles.deleteText}>Delete</Text>
+                  </PressableScale>
+                </View>
               </View>
-            </View>
+            </FadeIn>
           );
         }}
+        ListEmptyComponent={
+          <Text style={styles.empty}>No shopping history yet.</Text>
+        }
       />
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    padding: 16,
-    maxWidth: 720,
-    width: '100%',
-    alignSelf: 'center'
-  },
-  emptyContainer: {
-    justifyContent: 'center',
-    alignItems: 'center'
-  },
-  emptyText: {
-    color: colors.muted,
-    fontSize: 16
-  },
-  listCard: {
+  card: {
     backgroundColor: colors.surface,
     padding: 16,
-    marginBottom: 12,
-    borderRadius: 8,
+    marginBottom: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: colors.line
   },
-  listCardCurrent: {
-    borderColor: colors.accent
+  cardCurrent: {
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft
   },
-  listName: {
-    color: colors.accent,
-    fontSize: 16,
-    fontWeight: 'bold',
+  name: {
+    color: colors.ink,
+    fontFamily: fonts.display,
+    fontSize: 22,
     marginBottom: 4
   },
-  listInfo: {
+  meta: {
     color: colors.muted,
-    fontSize: 12,
-    marginBottom: 8
+    fontSize: 13,
+    marginBottom: 12
   },
-  listButtons: {
+  actions: {
     flexDirection: 'row',
     gap: 8
   },
-  button: {
+  openButton: {
     flex: 1,
-    flexDirection: 'row',
-    backgroundColor: colors.background,
-    padding: 8,
-    borderRadius: 6,
+    minHeight: 42,
+    backgroundColor: colors.ink,
+    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.accent,
-    gap: 4
+    paddingVertical: 10,
+    paddingHorizontal: 16
   },
-  buttonText: {
-    color: colors.accent,
-    fontSize: 12,
-    fontWeight: 'bold'
+  openText: {
+    color: colors.onAccent,
+    fontWeight: '700'
+  },
+  deleteButton: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: colors.line
+  },
+  deleteText: {
+    color: colors.danger,
+    fontWeight: '700'
+  },
+  empty: {
+    color: colors.muted,
+    textAlign: 'center',
+    marginTop: 40
   }
 });

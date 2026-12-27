@@ -8,6 +8,8 @@ A grocery list app that sorts items by a store’s layout and builds a walking r
 - Choose H-E-B, Kroger, Walmart, Aldi, or Costco
 - Categorize items against that store’s own sections
 - Generate a route from entrance to checkout, skipping empty sections
+- Shop stop by stop, or switch to the full path
+- Use a light market-style layout with motion on lists, stores, and route changes
 - Reopen or delete past lists from History
 - Save everything locally on the device
 

@@ -101,9 +101,15 @@ export const useGroceryStore = create((set, get) => ({
   },
 
   addItem: (itemName, quantity = 1, unit = '') => {
-    const { currentListId } = get();
+    const { currentListId, lists } = get();
     const name = String(itemName || '').trim();
     if (!currentListId || !name) return null;
+
+    const currentList = lists.find((list) => list.id === currentListId);
+    const duplicate = currentList?.items.some(
+      (item) => item.name.toLowerCase() === name.toLowerCase()
+    );
+    if (duplicate) return null;
 
     const newItem = {
       id: createId(),
