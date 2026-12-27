@@ -3,24 +3,26 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
-  FlatList,
   StyleSheet,
-  ActivityIndicator
+  ScrollView
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useGroceryStore } from '../store';
 import CategoryEngine from '../engines/categoryEngine';
 import RouteOptimizer from '../engines/routeOptimizer';
 import storesData from '../data/stores.json';
-import { colors } from '../theme';
+import { colors, fonts, radius } from '../theme';
 import { confirmAction, notify } from '../utils/confirm';
+import Screen from '../components/Screen';
+import FadeIn from '../components/FadeIn';
+import PressableScale from '../components/PressableScale';
+import ProgressBar from '../components/ProgressBar';
 
 const categoryEngine = new CategoryEngine();
 
 export default function ListScreen({ navigation }) {
   const [itemInput, setItemInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState('');
 
   const lists = useGroceryStore((state) => state.lists);
   const currentListId = useGroceryStore((state) => state.currentListId);
@@ -36,19 +38,57 @@ export default function ListScreen({ navigation }) {
   const items = currentList?.items || [];
   const checkedCount = items.filter((item) => item.checked).length;
 
-  const categorizedPreview = useMemo(() => {
-    if (!selectedStoreId) return {};
-    return Object.fromEntries(
-      items.map((item) => [item.id, categoryEngine.categorizeItem(item.name, selectedStoreId)])
-    );
-  }, [items, selectedStoreId]);
+  const suggestions = useMemo(() => {
+    if (!selectedStore) return [];
+    const existing = new Set(items.map((item) => item.name.toLowerCase()));
+    const seen = new Set();
+    return Object.values(selectedStore.categories)
+      .flat()
+      .filter((name) => {
+        const key = name.toLowerCase().replace(/s$/, '');
+        if (seen.has(key) || existing.has(name.toLowerCase())) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 8);
+  }, [items, selectedStore]);
 
-  const handleAddItem = () => {
-    if (!itemInput.trim()) {
+  const sections = useMemo(() => {
+    const filtered = items.filter((item) =>
+      item.name.toLowerCase().includes(query.trim().toLowerCase())
+    );
+
+    if (!selectedStoreId) {
+      return filtered.length ? [{ title: 'Your list', data: filtered }] : [];
+    }
+
+    const grouped = new Map();
+    filtered.forEach((item) => {
+      const category = categoryEngine.categorizeItem(item.name, selectedStoreId);
+      const key = category.sectionName;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push({ ...item, category });
+    });
+
+    return Array.from(grouped.entries())
+      .map(([title, data]) => ({
+        title,
+        data,
+        order: selectedStore?.layout?.[data[0].category.section]?.order ?? 999
+      }))
+      .sort((a, b) => a.order - b.order);
+  }, [items, query, selectedStore, selectedStoreId]);
+
+  const handleAddItem = (value = itemInput) => {
+    const name = String(value || '').trim();
+    if (!name) {
       notify('Add an item', 'Type a grocery item first.');
       return;
     }
-    addItem(itemInput.trim());
+    const added = addItem(name);
+    if (!added) {
+      notify('Already on the list', `${name} is already here.`);
+    }
     setItemInput('');
   };
 
@@ -62,18 +102,10 @@ export default function ListScreen({ navigation }) {
       return;
     }
 
-    try {
-      setLoading(true);
-      const store = categoryEngine.getStore(selectedStoreId);
-      const categorizedItems = categoryEngine.categorizeList(items, selectedStoreId);
-      const routeOptimizer = new RouteOptimizer(store, categorizedItems);
-      const summary = routeOptimizer.getSummary();
-      navigation.navigate('Route', { summary });
-    } catch (error) {
-      notify('Route failed', error.message);
-    } finally {
-      setLoading(false);
-    }
+    const store = categoryEngine.getStore(selectedStoreId);
+    const categorizedItems = categoryEngine.categorizeList(items, selectedStoreId);
+    const summary = new RouteOptimizer(store, categorizedItems).getSummary();
+    navigation.navigate('Route', { summary });
   };
 
   const handleClearList = async () => {
@@ -92,190 +124,271 @@ export default function ListScreen({ navigation }) {
       if (!confirmed) return;
     }
     startNewList();
+    setQuery('');
   };
 
   return (
-    <View style={styles.container}>
-      <TouchableOpacity
-        style={styles.storeButton}
-        onPress={() => navigation.navigate('StoreSelect')}
-      >
-        <Text style={styles.storeButtonText}>
-          {selectedStore ? selectedStore.name : 'Select store'}
-        </Text>
-        <Text style={styles.storeHint}>
-          {selectedStore ? selectedStore.regions.join(', ') : 'Needed before generating a route'}
-        </Text>
-      </TouchableOpacity>
+    <Screen
+      title="Today’s list"
+      subtitle={selectedStore ? `${selectedStore.name} · shop in aisle order` : 'Pick a store, then add what you need'}
+      action={
+        <PressableScale style={styles.iconButton} onPress={handleNewList}>
+          <Ionicons name="add" size={20} color={colors.accent} />
+        </PressableScale>
+      }
+    >
+      <ScrollView style={styles.pageScroll} contentContainerStyle={styles.pageContent}>
+      <PressableScale style={styles.storeChip} onPress={() => navigation.navigate('StoreSelect')}>
+        <View style={styles.storeCopy}>
+          <Text style={styles.storeLabel}>{selectedStore ? selectedStore.name : 'Choose a store'}</Text>
+          <Text style={styles.storeMeta}>
+            {selectedStore ? selectedStore.regions.join(', ') : 'Needed for a walking route'}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.accent} />
+      </PressableScale>
 
-      <View style={styles.inputContainer}>
+      <View style={styles.composer}>
         <TextInput
           style={styles.input}
-          placeholder="Add item..."
+          placeholder="Add milk, bread, apples..."
           placeholderTextColor={colors.placeholder}
           value={itemInput}
           onChangeText={setItemInput}
-          onSubmitEditing={handleAddItem}
+          onSubmitEditing={() => handleAddItem()}
           returnKeyType="done"
         />
-        <TouchableOpacity style={styles.addButton} onPress={handleAddItem}>
-          <Ionicons name="add" size={24} color={colors.onAccent} />
-        </TouchableOpacity>
+        <PressableScale style={styles.addButton} onPress={() => handleAddItem()}>
+          <Ionicons name="arrow-up" size={18} color={colors.onAccent} />
+        </PressableScale>
       </View>
 
-      {items.length > 0 && (
-        <View style={styles.statsContainer}>
-          <View style={styles.statRow}>
-            <Text style={styles.statLabel}>Items</Text>
-            <Text style={styles.statValue}>{items.length}</Text>
-          </View>
-          <View style={styles.statRow}>
-            <Text style={styles.statLabel}>Checked</Text>
-            <Text style={styles.statValue}>{checkedCount}</Text>
-          </View>
+      {suggestions.length > 0 && (
+        <View style={styles.suggestionRow}>
+          {suggestions.map((name) => (
+            <PressableScale key={name} style={styles.suggestion} onPress={() => handleAddItem(name)}>
+              <Text style={styles.suggestionText}>{name}</Text>
+            </PressableScale>
+          ))}
         </View>
       )}
 
-      <FlatList
-        style={styles.listContainer}
-        data={items}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => {
-          const category = categorizedPreview[item.id];
-          return (
-            <TouchableOpacity
-              style={[styles.itemRow, item.checked && styles.itemRowChecked]}
-              onPress={() => toggleItem(item.id)}
-            >
-              <View style={styles.checkbox}>
-                <Ionicons
-                  name={item.checked ? 'checkbox' : 'square-outline'}
-                  size={20}
-                  color={item.checked ? colors.success : colors.muted}
-                />
-              </View>
-              <View style={styles.itemCopy}>
-                <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>
-                  {item.name}
-                </Text>
-                {category && (
-                  <Text style={styles.itemMeta}>{category.sectionName}</Text>
-                )}
-              </View>
-              <TouchableOpacity
-                style={styles.deleteButton}
-                onPress={() => removeItem(item.id)}
-              >
-                <Ionicons name="close-circle" size={20} color={colors.danger} />
-              </TouchableOpacity>
-            </TouchableOpacity>
-          );
-        }}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>No items yet. Add milk, bread, or apples to get started.</Text>
-        }
-      />
-
-      <View style={styles.footerButtons}>
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={handleGenerateRoute}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color={colors.onAccent} />
-          ) : (
-            <Text style={styles.primaryButtonText}>
-              Generate Route ({items.length} {items.length === 1 ? 'item' : 'items'})
-            </Text>
-          )}
-        </TouchableOpacity>
-        <View style={styles.secondaryRow}>
-          <TouchableOpacity style={styles.secondaryButton} onPress={handleNewList}>
-            <Text style={styles.secondaryButtonText}>New list</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryButton} onPress={handleClearList}>
-            <Text style={styles.secondaryButtonText}>Clear list</Text>
-          </TouchableOpacity>
+      {items.length > 0 && (
+        <View style={styles.progressBlock}>
+          <View style={styles.progressMeta}>
+            <Text style={styles.progressLabel}>{checkedCount} of {items.length} packed</Text>
+            <PressableScale onPress={handleClearList}>
+              <Text style={styles.clearText}>Clear</Text>
+            </PressableScale>
+          </View>
+          <ProgressBar progress={checkedCount / items.length} />
+          <TextInput
+            style={styles.search}
+            placeholder="Find an item"
+            placeholderTextColor={colors.placeholder}
+            value={query}
+            onChangeText={setQuery}
+          />
         </View>
+      )}
+
+      <View style={styles.list}>
+        {sections.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>Start with a few staples</Text>
+            <Text style={styles.emptyText}>Add items above, or tap a suggestion once a store is selected.</Text>
+          </View>
+        ) : (
+          sections.map((section) => (
+            <View key={section.title}>
+              <Text style={styles.sectionTitle}>{section.title}</Text>
+              {section.data.map((item, index) => (
+                <FadeIn key={item.id} delay={Math.min(index * 40, 160)}>
+                  <PressableScale
+                    style={[styles.itemRow, item.checked && styles.itemRowChecked]}
+                    onPress={() => toggleItem(item.id)}
+                  >
+                    <View style={[styles.check, item.checked && styles.checkOn]}>
+                      {item.checked ? <Ionicons name="checkmark" size={14} color={colors.onAccent} /> : null}
+                    </View>
+                    <View style={styles.itemCopy}>
+                      <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
+                      <Text style={styles.itemMeta}>{item.category?.sectionName || 'Add a store to place this'}</Text>
+                    </View>
+                    <PressableScale onPress={() => removeItem(item.id)} style={styles.remove}>
+                      <Ionicons name="close" size={16} color={colors.muted} />
+                    </PressableScale>
+                  </PressableScale>
+                </FadeIn>
+              ))}
+            </View>
+          ))
+        )}
       </View>
-    </View>
+
+      <PressableScale style={styles.primaryButton} onPress={handleGenerateRoute}>
+        <Text style={styles.primaryButtonText}>
+          {items.length ? `Start shopping · ${items.length}` : 'Start shopping'}
+        </Text>
+      </PressableScale>
+      </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    padding: 16,
-    maxWidth: 720,
-    width: '100%',
-    alignSelf: 'center'
-  },
-  storeButton: {
+  iconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
-    padding: 12,
-    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.accent,
-    marginBottom: 16
+    borderColor: colors.line
   },
-  storeButtonText: {
-    color: colors.accent,
+  storeChip: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12
+  },
+  storeCopy: {
+    flex: 1
+  },
+  storeLabel: {
+    color: colors.ink,
     fontSize: 16,
-    fontWeight: 'bold'
+    fontWeight: '700'
   },
-  storeHint: {
+  storeMeta: {
     color: colors.muted,
-    marginTop: 4,
+    marginTop: 3,
     fontSize: 12
   },
-  inputContainer: {
+  composer: {
     flexDirection: 'row',
-    marginBottom: 16,
-    gap: 8
+    gap: 8,
+    marginBottom: 12
   },
   input: {
     flex: 1,
     backgroundColor: colors.surface,
-    color: colors.text,
-    padding: 12,
-    borderRadius: 8,
+    color: colors.ink,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: colors.line,
+    fontSize: 16
   },
   addButton: {
+    width: 52,
+    minHeight: 52,
+    borderRadius: radius.md,
     backgroundColor: colors.accent,
-    padding: 12,
-    borderRadius: 8,
+    alignItems: 'center',
     justifyContent: 'center'
   },
-  listContainer: {
-    flex: 1,
-    marginBottom: 16
+  suggestionRow: {
+    marginBottom: 14,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  suggestion: {
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  suggestionText: {
+    color: colors.accent,
+    fontWeight: '600',
+    textTransform: 'capitalize'
+  },
+  progressBlock: {
+    marginBottom: 8
+  },
+  progressMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8
+  },
+  progressLabel: {
+    color: colors.muted,
+    fontSize: 13
+  },
+  clearText: {
+    color: colors.warm,
+    fontWeight: '700',
+    fontSize: 13
+  },
+  search: {
+    marginTop: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: colors.ink
+  },
+  pageScroll: {
+    flex: 1
+  },
+  pageContent: {
+    paddingBottom: 20
+  },
+  list: {
+    marginBottom: 8
+  },
+  sectionTitle: {
+    color: colors.muted,
+    fontSize: 12,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginTop: 12,
+    marginBottom: 8
   },
   itemRow: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    padding: 12,
-    marginBottom: 8,
-    borderRadius: 8,
     alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: 14,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: colors.line
   },
   itemRowChecked: {
-    opacity: 0.6
+    backgroundColor: colors.accentSoft
   },
-  checkbox: {
-    marginRight: 12
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+    marginRight: 12,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  checkOn: {
+    backgroundColor: colors.accent
   },
   itemCopy: {
     flex: 1
   },
   itemText: {
-    color: colors.text,
-    fontSize: 16
+    color: colors.ink,
+    fontSize: 16,
+    textTransform: 'capitalize'
   },
   itemTextChecked: {
     textDecorationLine: 'line-through',
@@ -286,66 +399,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2
   },
-  deleteButton: {
-    padding: 8
+  remove: {
+    padding: 6
   },
-  footerButtons: {
-    gap: 8
-  },
-  primaryButton: {
-    backgroundColor: colors.accent,
-    padding: 16,
-    borderRadius: 8,
+  empty: {
+    paddingVertical: 36,
     alignItems: 'center'
   },
-  primaryButtonText: {
-    color: colors.onAccent,
-    fontSize: 16,
-    fontWeight: 'bold'
-  },
-  secondaryRow: {
-    flexDirection: 'row',
-    gap: 8
-  },
-  secondaryButton: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    padding: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.accent
-  },
-  secondaryButtonText: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: 'bold'
-  },
-  statsContainer: {
-    backgroundColor: colors.surface,
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: colors.success
-  },
-  statRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4
-  },
-  statLabel: {
-    color: colors.muted,
-    fontSize: 12
-  },
-  statValue: {
-    color: colors.success,
-    fontSize: 12,
-    fontWeight: 'bold'
+  emptyTitle: {
+    color: colors.ink,
+    fontFamily: fonts.display,
+    fontSize: 22,
+    marginBottom: 8
   },
   emptyText: {
     color: colors.muted,
     textAlign: 'center',
-    marginTop: 40
+    lineHeight: 20
+  },
+  primaryButton: {
+    backgroundColor: colors.ink,
+    borderRadius: radius.md,
+    minHeight: 52,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12
+  },
+  primaryButtonText: {
+    color: colors.onAccent,
+    fontSize: 16,
+    fontWeight: '700'
   }
 });
