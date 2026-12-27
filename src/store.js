@@ -1,198 +1,197 @@
 /**
  * Global State Store (Zustand)
- * Manages shopping lists, store selection, routes
+ * Manages shopping lists, store selection, and local persistence.
  */
 
 import { create } from 'zustand';
-import { v4 as uuidv4 } from 'uuid';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+const STORAGE_KEY = 'grocery-optimizer-state';
+
+function createId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function createEmptyList(name = 'Shopping List', storeId = null) {
+  return {
+    id: createId(),
+    name,
+    items: [],
+    storeId,
+    createdAt: new Date().toISOString(),
+    completedAt: null
+  };
+}
+
+async function persist(state) {
+  const payload = {
+    lists: state.lists,
+    currentListId: state.currentListId,
+    selectedStoreId: state.selectedStoreId
+  };
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+}
+
 export const useGroceryStore = create((set, get) => ({
-  // State
-  lists: [], // Array of lists
+  lists: [],
   currentListId: null,
   selectedStoreId: null,
-  currentRoute: null,
+  hydrated: false,
 
-  // Actions
-
-  /**
-   * Initialize store from AsyncStorage
-   */
-  initStore: async () => {
+  persistState: async () => {
     try {
-      const savedLists = await AsyncStorage.getItem('groceryLists');
-      const savedCurrentListId = await AsyncStorage.getItem('currentListId');
-      const savedStoreId = await AsyncStorage.getItem('selectedStoreId');
-
-      if (savedLists) {
-        set({ lists: JSON.parse(savedLists) });
-      }
-      if (savedCurrentListId) {
-        set({ currentListId: savedCurrentListId });
-      }
-      if (savedStoreId) {
-        set({ selectedStoreId: savedStoreId });
-      }
+      await persist(get());
     } catch (error) {
-      console.error('Failed to load store from AsyncStorage:', error);
+      console.error('Failed to save grocery data:', error);
     }
   },
 
-  /**
-   * Create new shopping list
-   */
+  initStore: async () => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        set({
+          lists: Array.isArray(saved.lists) ? saved.lists : [],
+          currentListId: saved.currentListId || null,
+          selectedStoreId: saved.selectedStoreId || null
+        });
+      }
+    } catch (error) {
+      console.error('Failed to load grocery data:', error);
+    }
+
+    const { lists, currentListId } = get();
+    const currentExists = lists.some((list) => list.id === currentListId);
+    if (!currentExists) {
+      const list = createEmptyList();
+      set({
+        lists: lists.length ? [...lists, list] : [list],
+        currentListId: list.id
+      });
+      await get().persistState();
+    }
+
+    set({ hydrated: true });
+  },
+
   createList: (name = 'Shopping List') => {
-    const newList = {
-      id: uuidv4(),
-      name,
-      items: [],
-      storeId: get().selectedStoreId,
-      createdAt: new Date().toISOString(),
-      completedAt: null
-    };
-
-    set(state => {
-      const updated = { lists: [...state.lists, newList], currentListId: newList.id };
-      AsyncStorage.setItem('groceryLists', JSON.stringify(updated.lists));
-      AsyncStorage.setItem('currentListId', newList.id);
-      return updated;
-    });
-
+    const newList = createEmptyList(name, get().selectedStoreId);
+    set((state) => ({
+      lists: [...state.lists, newList],
+      currentListId: newList.id
+    }));
+    get().persistState();
     return newList;
   },
 
-  /**
-   * Add item to current list
-   */
-  addItem: (itemName, quantity = 1, unit = '') => {
-    const { currentListId, lists } = get();
-    if (!currentListId) return null;
-
-    set(state => {
-      const updatedLists = state.lists.map(list => {
-        if (list.id === currentListId) {
-          const newItem = {
-            id: uuidv4(),
-            name: itemName,
-            quantity,
-            unit,
-            checked: false,
-            addedAt: new Date().toISOString()
-          };
-          return { ...list, items: [...list.items, newItem] };
-        }
-        return list;
-      });
-
-      AsyncStorage.setItem('groceryLists', JSON.stringify(updatedLists));
-      return { lists: updatedLists };
-    });
+  startNewList: () => {
+    const current = get().getCurrentList();
+    if (current && current.items.length === 0) {
+      return current;
+    }
+    return get().createList();
   },
 
-  /**
-   * Remove item from list
-   */
+  setCurrentList: (listId) => {
+    const exists = get().lists.some((list) => list.id === listId);
+    if (!exists) return;
+    set({ currentListId: listId });
+    get().persistState();
+  },
+
+  addItem: (itemName, quantity = 1, unit = '') => {
+    const { currentListId } = get();
+    const name = String(itemName || '').trim();
+    if (!currentListId || !name) return null;
+
+    const newItem = {
+      id: createId(),
+      name,
+      quantity,
+      unit,
+      checked: false,
+      addedAt: new Date().toISOString()
+    };
+
+    set((state) => ({
+      lists: state.lists.map((list) =>
+        list.id === currentListId
+          ? { ...list, items: [...list.items, newItem] }
+          : list
+      )
+    }));
+    get().persistState();
+    return newItem;
+  },
+
   removeItem: (itemId) => {
     const { currentListId } = get();
     if (!currentListId) return;
 
-    set(state => {
-      const updatedLists = state.lists.map(list => {
-        if (list.id === currentListId) {
-          return {
-            ...list,
-            items: list.items.filter(item => item.id !== itemId)
-          };
-        }
-        return list;
-      });
-
-      AsyncStorage.setItem('groceryLists', JSON.stringify(updatedLists));
-      return { lists: updatedLists };
-    });
+    set((state) => ({
+      lists: state.lists.map((list) =>
+        list.id === currentListId
+          ? { ...list, items: list.items.filter((item) => item.id !== itemId) }
+          : list
+      )
+    }));
+    get().persistState();
   },
 
-  /**
-   * Toggle item checked status
-   */
   toggleItem: (itemId) => {
-    const { currentListId } = get();
-    if (!currentListId) return;
-
-    set(state => {
-      const updatedLists = state.lists.map(list => {
-        if (list.id === currentListId) {
-          return {
-            ...list,
-            items: list.items.map(item =>
-              item.id === itemId ? { ...item, checked: !item.checked } : item
-            )
-          };
-        }
-        return list;
-      });
-
-      AsyncStorage.setItem('groceryLists', JSON.stringify(updatedLists));
-      return { lists: updatedLists };
-    });
+    set((state) => ({
+      lists: state.lists.map((list) => ({
+        ...list,
+        items: list.items.map((item) =>
+          item.id === itemId ? { ...item, checked: !item.checked } : item
+        )
+      }))
+    }));
+    get().persistState();
   },
 
-  /**
-   * Select store
-   */
   setSelectedStore: (storeId) => {
-    set({ selectedStoreId: storeId });
-    AsyncStorage.setItem('selectedStoreId', storeId);
+    const { currentListId } = get();
+    set((state) => ({
+      selectedStoreId: storeId,
+      lists: state.lists.map((list) =>
+        list.id === currentListId ? { ...list, storeId } : list
+      )
+    }));
+    get().persistState();
   },
 
-  /**
-   * Set current route
-   */
-  setRoute: (route) => {
-    set({ currentRoute: route });
-  },
-
-  /**
-   * Get current list
-   */
   getCurrentList: () => {
     const { currentListId, lists } = get();
-    return lists.find(l => l.id === currentListId);
+    return lists.find((list) => list.id === currentListId) || null;
   },
 
-  /**
-   * Delete list
-   */
   deleteList: (listId) => {
-    set(state => {
-      const updated = {
-        lists: state.lists.filter(l => l.id !== listId),
-        currentListId:
-          state.currentListId === listId ? null : state.currentListId
-      };
-      AsyncStorage.setItem('groceryLists', JSON.stringify(updated.lists));
-      return updated;
+    set((state) => {
+      const lists = state.lists.filter((list) => list.id !== listId);
+      let currentListId = state.currentListId === listId ? null : state.currentListId;
+      if (!currentListId) {
+        const replacement = lists[lists.length - 1] || createEmptyList('Shopping List', state.selectedStoreId);
+        if (!lists.length) {
+          lists.push(replacement);
+        }
+        currentListId = (lists[lists.length - 1] || replacement).id;
+      }
+      return { lists, currentListId };
     });
+    get().persistState();
   },
 
-  /**
-   * Clear current list
-   */
   clearCurrentList: () => {
     const { currentListId } = get();
     if (!currentListId) return;
 
-    set(state => {
-      const updatedLists = state.lists.map(list => {
-        if (list.id === currentListId) {
-          return { ...list, items: [] };
-        }
-        return list;
-      });
-
-      AsyncStorage.setItem('groceryLists', JSON.stringify(updatedLists));
-      return { lists: updatedLists };
-    });
+    set((state) => ({
+      lists: state.lists.map((list) =>
+        list.id === currentListId ? { ...list, items: [] } : list
+      )
+    }));
+    get().persistState();
   }
 }));
