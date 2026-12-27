@@ -5,14 +5,26 @@
 function verticalAisles(ids, startX, pitch, width, y, height) {
   return Object.fromEntries(ids.map((id, index) => {
     const x = startX + index * pitch;
-    return [id, { rect: [x, y, width, height], kind: 'vertical', access: [x + width / 2, y + height / 2] }];
+    const cx = x + width / 2;
+    return [id, {
+      rect: [x, y, width, height],
+      kind: 'vertical',
+      access: [cx, y + 3],
+      accesses: [[cx, y + 3], [cx, y + height - 3]]
+    }];
   }));
 }
 
 function horizontalAisles(ids, x, width, startY, pitch, height) {
   return Object.fromEntries(ids.map((id, index) => {
     const y = startY + index * pitch;
-    return [id, { rect: [x, y, width, height], kind: 'horizontal', access: [x + width / 2, y + height / 2] }];
+    const cy = y + height / 2;
+    return [id, {
+      rect: [x, y, width, height],
+      kind: 'horizontal',
+      access: [x + 3, cy],
+      accesses: [[x + 3, cy], [x + width - 3, cy]]
+    }];
   }));
 }
 

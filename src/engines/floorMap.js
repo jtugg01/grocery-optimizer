@@ -35,7 +35,9 @@ function buildGraph(storeId) {
   };
 
   plan.vx.forEach((x) => plan.hy.forEach((y) => add(x, y)));
-  Object.values(plan.sections).forEach((section) => add(section.access[0], section.access[1]));
+  Object.values(plan.sections).forEach((section) => {
+    (section.accesses || [section.access]).forEach((point) => add(point[0], point[1]));
+  });
 
   const connect = (list, axis) => {
     list.sort((a, b) => a.point[axis] - b.point[axis]);
@@ -43,7 +45,14 @@ function buildGraph(storeId) {
       const a = list[i - 1];
       const b = list[i];
       if (crossesDepartment(plan, a.point, b.point)) continue;
-      const distance = Math.abs(a.point[axis] - b.point[axis]);
+      const mid = [(a.point[0] + b.point[0]) / 2, (a.point[1] + b.point[1]) / 2];
+      const insideAisle = Object.values(plan.sections).some(({ rect, kind }) => {
+        if (kind !== 'vertical' && kind !== 'horizontal') return false;
+        const [x, y, w, h] = rect;
+        return mid[0] > x && mid[0] < x + w && mid[1] > y && mid[1] < y + h;
+      });
+      // Main corridors are preferred over cutting through unrelated aisles.
+      const distance = Math.abs(a.point[axis] - b.point[axis]) * (insideAisle ? 2.5 : 1);
       const direction = axis === 0 ? 'h' : 'v';
       a.edges.push({ to: key(...b.point), distance, direction });
       b.edges.push({ to: key(...a.point), distance, direction });
@@ -78,7 +87,7 @@ function simplify(points) {
   return result;
 }
 
-function findPath(storeId, fromSection, toSection) {
+function findPath(storeId, fromSection, toSection, fromPoint = null) {
   const plan = floorPlans[storeId];
   const graph = buildGraph(storeId);
   if (!plan || !graph) return [];
@@ -86,9 +95,10 @@ function findPath(storeId, fromSection, toSection) {
   const to = plan.sections[toSection];
   if (!from || !to) return [];
 
-  const start = key(...from.access);
-  const end = key(...to.access);
-  if (start === end) return [from.access];
+  const origin = fromPoint || from.access;
+  const start = key(...origin);
+  const ends = new Set((to.accesses || [to.access]).map((point) => key(...point)));
+  if (ends.has(start)) return [origin];
 
   // Prefer shorter walks with fewer turns.
   const startState = `${start}|`;
@@ -106,7 +116,7 @@ function findPath(storeId, fromSection, toSection) {
     if (done.has(current.state)) continue;
     done.add(current.state);
 
-    if (current.node === end) {
+    if (ends.has(current.node)) {
       const points = [];
       let state = current.state;
       while (state) {
@@ -142,13 +152,27 @@ function cachedPath(storeId, from, to) {
 }
 
 function buildMapLegs(storeId, route = []) {
-  return route.map((step, index) => {
+  const legs = [];
+  route.forEach((step, index) => {
     if (index === 0) {
       const section = floorPlans[storeId]?.sections[step.section];
-      return section ? [section.access] : [];
+      legs.push(section ? [section.access] : []);
+      return;
     }
-    return cachedPath(storeId, route[index - 1].section, step.section);
+    const previous = legs[index - 1];
+    const origin = previous && previous[previous.length - 1];
+    if (!origin) {
+      legs.push([]);
+      return;
+    }
+    const from = route[index - 1].section;
+    const cacheKey = `${storeId}:${key(...origin)}>${step.section}`;
+    if (!pathCache.has(cacheKey)) {
+      pathCache.set(cacheKey, findPath(storeId, from, step.section, origin));
+    }
+    legs.push(pathCache.get(cacheKey));
   });
+  return legs;
 }
 
 function heading(a, b) {

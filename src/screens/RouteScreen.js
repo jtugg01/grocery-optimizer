@@ -41,6 +41,7 @@ export default function RouteScreen({ route, navigation }) {
   const [navigating, setNavigating] = useState(false);
   const [view, setView] = useState('map');
   const [selectedSection, setSelectedSection] = useState(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
   const scrollRef = useRef(null);
   const stepOffsets = useRef({});
 
@@ -180,7 +181,12 @@ export default function RouteScreen({ route, navigation }) {
         ))}
       </View>
 
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
+      >
         {view === 'map' ? (
           <>
             <StoreMap
@@ -190,6 +196,7 @@ export default function RouteScreen({ route, navigation }) {
               navigating={navigating}
               selectedSection={selectedSection}
               checkedIds={checkedIds}
+              availableHeight={viewportHeight}
               onSelectSection={(id) => {
                 const index = directions.findIndex((step) => step.section === id);
                 if (navigating && index >= 0) {

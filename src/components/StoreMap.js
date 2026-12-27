@@ -29,6 +29,13 @@ const COLORS = {
   pharmacy: ['#EAE2F6', '#C0AEE0']
 };
 
+const SHORT_NAMES = {
+  meat: 'Meat',
+  frozen: 'Frozen',
+  grocery_entrance: 'Grocery',
+  bread: 'Bakery'
+};
+
 function sectionName(store, id) {
   if (id === 'uncategorized') return 'Other items';
   return store.layout[id]?.name || id;
@@ -157,7 +164,8 @@ export default function StoreMap({
   navigating = false,
   selectedSection = null,
   onSelectSection,
-  checkedIds
+  checkedIds,
+  availableHeight = 0
 }) {
   const [containerWidth, setContainerWidth] = useState(0);
   const [zoomed, setZoomed] = useState(false);
@@ -174,10 +182,15 @@ export default function StoreMap({
   const ratio = innerWidth < 480 ? 0.78 : 1.3;
   let baseWidth = innerWidth;
   let baseHeight = baseWidth / ratio;
-  const maxHeight = Math.max(380, windowHeight * 0.72);
+  const reserved = navigating ? 440 : 380;
+  const maxHeight = availableHeight > 0
+    ? Math.max(260, availableHeight - 104)
+    : Math.max(innerWidth < 480 ? 340 : 320, windowHeight - reserved);
   if (baseHeight > maxHeight) {
     baseHeight = maxHeight;
-    baseWidth = baseHeight * ratio;
+    if (innerWidth < 480) {
+      baseWidth = baseHeight * ratio;
+    }
   }
   const width = zoomed ? baseWidth * 1.6 : baseWidth;
   const height = zoomed ? baseHeight * 1.6 : baseHeight;
@@ -191,7 +204,7 @@ export default function StoreMap({
       return leg.slice(1).map((point, i) => (
         <Segment
           key={`${prefix}-${index}-${i}`}
-          a={leg[i - 1]}
+          a={leg[i]}
           b={point}
           width={width}
           height={height}
@@ -237,20 +250,11 @@ export default function StoreMap({
               const index = routeIndex.get(id);
               const step = index === undefined ? null : route[index];
               const active = (navigating && index === activeIndex) || selectedSection === id;
-              const done = Boolean(
-                step && step.itemCount > 0 && checkedIds &&
-                step.items.every((item) => checkedIds.has(item.id))
-              );
               const [fill, border] = COLORS[id] || (section.kind === 'door'
                 ? (id === 'checkout' ? ['#FCE8E6', '#E8A39D'] : ['#DDEFE0', '#91C69B'])
                 : ['#FFFFFF', '#C9CDD1']);
               const name = sectionName(store, id);
-              const [aisle, contents] = name.split(' · ');
-              const label = contents ? `${aisle.replace('Aisle ', '')} · ${contents}` : name;
-              const badge = step && step.itemCount > 0;
               const vertical = section.kind === 'vertical';
-              const fontSize = small ? 9.5 : 12;
-              const labelWidth = Math.max(10, ph - (badge ? 28 : 8));
 
               return (
                 <Pressable
@@ -283,47 +287,6 @@ export default function StoreMap({
                     }
                   ]}
                 >
-                  {vertical ? (
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.label,
-                        {
-                          position: 'absolute',
-                          width: labelWidth,
-                          left: (pw - labelWidth) / 2 - (active ? 2 : 1),
-                          top: ph / 2 - 8 + (badge ? 9 : 0),
-                          fontSize,
-                          transform: [{ rotate: '-90deg' }]
-                        }
-                      ]}
-                    >
-                      {label}
-                    </Text>
-                  ) : (
-                    <Text
-                      numberOfLines={3}
-                      style={[styles.label, { fontSize, paddingHorizontal: 1 }]}
-                    >
-                      {label}
-                    </Text>
-                  )}
-                  {badge ? (
-                    <View
-                      style={[
-                        styles.badge,
-                        vertical ? styles.badgeTop : styles.badgeCorner,
-                        done && styles.badgeDone,
-                        active && !done && styles.badgeActive
-                      ]}
-                    >
-                      {done ? (
-                        <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                      ) : (
-                        <Text style={styles.badgeText}>{index}</Text>
-                      )}
-                    </View>
-                  ) : null}
                 </Pressable>
               );
             })}
@@ -334,6 +297,60 @@ export default function StoreMap({
               {navigating ? renderLegs((i) => i < activeIndex, '#A0A6AD', 4, 'done') : null}
               {navigating ? renderLegs((i) => i === activeIndex, '#1558D6', 5.5, 'active') : null}
 
+            </View>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              {Object.entries(plan.sections).map(([id, section]) => {
+                const [x, y, w, h] = section.rect;
+                const pw = (w / 100) * width;
+                const ph = (h / 100) * height;
+                const name = sectionName(store, id);
+                const [aisle, contents] = name.split(' · ');
+                const short = SHORT_NAMES[id] && pw < 80 ? SHORT_NAMES[id] : name;
+                const vertical = section.kind === 'vertical';
+                const rotate = vertical || (section.kind === 'department' && pw < 52 && ph > pw * 1.6);
+                const fontSize = width < 300 ? 8.5 : small ? 10 : 12;
+                const labelWidth = Math.max(10, ph - (vertical ? 30 : 6));
+
+                return (
+                  <View
+                    key={id}
+                    pointerEvents="none"
+                    style={{ position: 'absolute', left: (x / 100) * width, top: (y / 100) * height, width: pw, height: ph }}
+                  >
+                    {rotate ? (
+                      <View
+                        style={{
+                          position: 'absolute',
+                          width: labelWidth,
+                          height: pw >= 30 && vertical ? 30 : 18,
+                          left: (pw - labelWidth) / 2,
+                          top: ph / 2 - (pw >= 30 && vertical ? 15 : 9),
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          transform: [{ rotate: '-90deg' }]
+                        }}
+                      >
+                        <Text
+                          numberOfLines={pw >= 30 && vertical ? 2 : 1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                          style={[styles.label, styles.labelOverlay, { fontSize, lineHeight: fontSize + 2 }]}
+                        >
+                          {contents ? `${aisle.replace('Aisle ', '')} · ${contents}` : short}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.centerLabel}>
+                        <Text style={[styles.label, styles.labelOverlay, { fontSize }]}>
+                          {contents ? `${aisle.replace('Aisle ', '')} · ${contents}` : short}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {['entrance', 'checkout'].map((id) => {
                 const section = plan.sections[id];
                 if (!section || !routeIndex.has(id)) return null;
@@ -350,6 +367,35 @@ export default function StoreMap({
                     ]}
                   >
                     <Ionicons name={id === 'entrance' ? 'enter' : 'flag'} size={11} color="#FFFFFF" />
+                  </View>
+                );
+              })}
+
+              {route.map((step, index) => {
+                if (!step.itemCount) return null;
+                const leg = legs[index] || [];
+                const point = leg[leg.length - 1];
+                if (!point) return null;
+                const done = Boolean(checkedIds && step.items.every((item) => checkedIds.has(item.id)));
+                const active = (navigating && index === activeIndex) || selectedSection === step.section;
+                return (
+                  <View
+                    key={`stop-${step.section}-${index}`}
+                    style={[
+                      styles.badge,
+                      {
+                        left: (point[0] / 100) * width - 8,
+                        top: (point[1] / 100) * height - 8
+                      },
+                      done && styles.badgeDone,
+                      active && !done && styles.badgeActive
+                    ]}
+                  >
+                    {done ? (
+                      <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.badgeText}>{index}</Text>
+                    )}
                   </View>
                 );
               })}
@@ -442,8 +488,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 2
   },
-  badgeTop: { top: 3 },
-  badgeCorner: { top: -5, right: -4 },
+  badgeBottom: { bottom: '22%', alignSelf: 'center' },
+  centerLabel: { position: 'absolute', left: 1, right: 1, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  labelOverlay: { backgroundColor: '#FFFFFF', borderRadius: 3, paddingHorizontal: 2, overflow: 'hidden' },
+  badgeCorner: { top: 2, right: 2 },
   badgeActive: { backgroundColor: '#0D47A1' },
   badgeDone: { backgroundColor: '#188038' },
   badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '700' },

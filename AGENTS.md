@@ -5,7 +5,7 @@ React Native / Expo app for store-specific grocery lists and walking routes.
 ## Commands
 
 - Install: `npm install`
-- Test: `npm test` (`node --test tests/categoryEngine.test.js tests/routeOptimizer.test.js`)
+- Test: `npm test`
 - Web: `npm run web`
 - Expo: `npm start`
 
@@ -13,6 +13,7 @@ React Native / Expo app for store-specific grocery lists and walking routes.
 
 - `App.js` — navigation
 - `src/data/stores.json` — store layouts; category keys must match layout keys
+- `src/data/floorPlans.js` — overhead floor plan for each store; add a plan here when adding a store
 - `src/engines/` — categorization and routing
 - `src/screens/` — UI
 - `src/store.js` — persisted list state

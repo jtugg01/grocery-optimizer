@@ -37,7 +37,12 @@ describe('store floor plans', () => {
         if (id === 'entrance') return;
         const path = findPath(store.id, 'entrance', id);
         assert.ok(path.length >= 2, `${store.id}: path to ${id}`);
-        assert.deepEqual(path[path.length - 1], plan.sections[id].access);
+        const section = plan.sections[id];
+        const accesses = section.accesses || [section.access];
+        assert.ok(
+          accesses.some((point) => point[0] === path[path.length - 1][0] && point[1] === path[path.length - 1][1]),
+          `${store.id}: path ends at ${id}`
+        );
         for (let i = 1; i < path.length; i += 1) {
           const a = path[i - 1];
           const b = path[i];
