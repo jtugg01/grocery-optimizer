@@ -8,7 +8,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --test tests/categoryEngine.test.js tests/routeOptimizer.test.js tests/directions.test.js"
+    "test": "node --test tests/categoryEngine.test.js tests/routeOptimizer.test.js tests/directions.test.js tests/floorMap.test.js"
   },
   "dependencies": {
     "@expo/metro-runtime": "~3.2.3",

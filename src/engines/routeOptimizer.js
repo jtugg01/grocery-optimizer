@@ -101,6 +101,7 @@ class RouteOptimizer {
     const sections = route.filter((step) => step.itemCount > 0);
 
     return {
+      storeId: this.store.id,
       storeName: this.store.name,
       totalItems: this.items.length,
       categorizedItems: this.items.filter((item) => item.categorized?.section !== 'uncategorized').length,

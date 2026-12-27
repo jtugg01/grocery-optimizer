@@ -1,4 +1,7 @@
-function buildDirections(route = []) {
+const { buildMapLegs, legManeuver, floorPlans } = require('../engines/floorMap');
+
+function buildDirections(route = [], storeId = null) {
+  const legs = storeId && floorPlans[storeId] ? buildMapLegs(storeId, route) : null;
   return route.map((step, index) => {
     const previous = route[index - 1];
     const isStart = step.section === 'entrance' || index === 0;
@@ -22,6 +25,20 @@ function buildDirections(route = []) {
       maneuver = 'arrive';
     } else if (previous) {
       instruction = `Continue to ${step.sectionName}`;
+    }
+
+    if (legs && !isStart) {
+      const movement = legManeuver(legs, index);
+      maneuver = movement.maneuver;
+      if (!isEnd) {
+        if (movement.maneuver === 'left') {
+          instruction = `Turn left toward ${step.sectionName}`;
+        } else if (movement.maneuver === 'right') {
+          instruction = `Turn right toward ${step.sectionName}`;
+        } else if (movement.maneuver === 'around') {
+          instruction = `Turn around toward ${step.sectionName}`;
+        }
+      }
     }
 
     return {
