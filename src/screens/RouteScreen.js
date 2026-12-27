@@ -1,12 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useGroceryStore } from '../store';
-import { colors, fonts, radius } from '../theme';
-import Screen from '../components/Screen';
-import FadeIn from '../components/FadeIn';
+import { colors, radius } from '../theme';
 import PressableScale from '../components/PressableScale';
-import ProgressBar from '../components/ProgressBar';
+import StoreMap from '../components/StoreMap';
+import { buildDirections, summarizeDirections } from '../utils/directions';
+
+const MAPS = {
+  blue: '#1A73E8',
+  blueSoft: '#E8F0FE',
+  green: '#188038',
+  red: '#D93025',
+  sheet: '#FFFFFF',
+  line: '#DADCE0',
+  text: '#202124',
+  muted: '#5F6368'
+};
 
 export default function RouteScreen({ route, navigation }) {
   const summary = route.params?.summary;
@@ -18,262 +28,407 @@ export default function RouteScreen({ route, navigation }) {
     (currentList?.items || []).filter((item) => item.checked).map((item) => item.id)
   );
 
-  const stops = useMemo(
-    () => (summary?.route || []).filter((step) => step.itemCount > 0),
-    [summary]
-  );
-  const [mode, setMode] = useState('shop');
-  const [stopIndex, setStopIndex] = useState(0);
+  const directions = useMemo(() => buildDirections(summary?.route || []), [summary]);
+  const overview = useMemo(() => summarizeDirections(directions), [directions]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [navigating, setNavigating] = useState(false);
+  const scrollRef = useRef(null);
+  const stepOffsets = useRef({});
 
   useEffect(() => {
-    navigation.setOptions({ title: mode === 'shop' ? 'Shop this stop' : 'Full path' });
-  }, [mode, navigation]);
+    navigation.setOptions({ title: 'Directions' });
+  }, [navigation]);
 
   if (!summary) {
     return (
-      <Screen title="Route" onBack={() => navigation.goBack()}>
+      <View style={styles.shell}>
         <Text style={styles.emptyText}>Build a route from your list first.</Text>
-      </Screen>
+      </View>
     );
   }
 
-  const currentStop = stops[Math.min(stopIndex, Math.max(stops.length - 1, 0))];
+  const activeStep = directions[Math.min(activeIndex, Math.max(directions.length - 1, 0))];
   const packed = (currentList?.items || []).filter((item) => item.checked).length;
   const total = currentList?.items.length || summary.totalItems;
 
+  const scrollToStep = (index) => {
+    const y = stepOffsets.current[index];
+    if (typeof y === 'number') {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+    }
+  };
+
   const goNext = () => {
-    if (stopIndex < stops.length - 1) {
-      setStopIndex(stopIndex + 1);
+    if (activeIndex < directions.length - 1) {
+      const nextIndex = activeIndex + 1;
+      setActiveIndex(nextIndex);
+      scrollToStep(nextIndex);
       return;
     }
     navigation.goBack();
   };
 
   return (
-    <Screen
-      title={mode === 'shop' ? 'Shop this stop' : 'Full path'}
-      subtitle={`${summary.storeName} · about ${summary.estimatedTime.estimatedTimeSaved} saved`}
-      onBack={() => navigation.goBack()}
-      action={
-        <PressableScale
-          style={styles.modeButton}
-          onPress={() => setMode(mode === 'shop' ? 'path' : 'shop')}
-        >
-          <Text style={styles.modeButtonText}>{mode === 'shop' ? 'Path' : 'Shop'}</Text>
+    <View style={styles.shell}>
+      <View style={styles.topBar}>
+        <PressableScale onPress={() => navigation.goBack()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={20} color={MAPS.text} />
         </PressableScale>
-      }
-    >
-      <View style={styles.progressBlock}>
-        <Text style={styles.progressLabel}>{packed} of {total} packed</Text>
-        <ProgressBar progress={total ? packed / total : 0} />
+        <View style={styles.topCopy}>
+          <Text style={styles.eta}>{overview.minutes} min</Text>
+          <Text style={styles.etaMeta}>
+            Walking · {summary.storeName} · {overview.stopCount} stops
+          </Text>
+        </View>
+        <View style={styles.modeChip}>
+          <Ionicons name="walk" size={16} color={MAPS.blue} />
+        </View>
       </View>
 
-      {mode === 'shop' && currentStop ? (
-        <ScrollView style={styles.pathList} contentContainerStyle={styles.shopScroll}>
-        <FadeIn key={currentStop.section} style={styles.shopCard}>
-          <Text style={styles.stopCount}>Stop {stopIndex + 1} of {stops.length}</Text>
-          <Text style={styles.stopName}>{currentStop.sectionName}</Text>
-          {currentStop.items.map((routeItem) => {
-            const checked = checkedIds.has(routeItem.id);
+      {navigating && activeStep ? (
+        <View style={styles.navBanner}>
+          <Text style={styles.navKicker}>
+            {activeStep.isEnd ? 'Arriving' : `Step ${activeIndex + 1} of ${directions.length}`}
+          </Text>
+          <Text style={styles.navInstruction}>{activeStep.instruction}</Text>
+          <Text style={styles.navDetail}>{activeStep.detail}</Text>
+        </View>
+      ) : null}
+
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <StoreMap
+          route={summary.route}
+          activeSection={navigating ? activeStep?.section : summary.route[0]?.section}
+        />
+
+        <View style={styles.sheet}>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>Directions</Text>
+            <Text style={styles.sheetMeta}>{packed} of {total} packed · {overview.label}</Text>
+          </View>
+
+          {directions.map((step, index) => {
+            const active = navigating && index === activeIndex;
+            const done = step.itemCount > 0 && step.items.every((item) => checkedIds.has(item.id));
             return (
               <PressableScale
-                key={routeItem.id}
-                style={[styles.shopItem, checked && styles.shopItemOn]}
-                onPress={() => toggleItem(routeItem.id)}
+                key={`${step.section}-${index}`}
+                style={[styles.step, active && styles.stepActive]}
+                onPress={() => {
+                  setActiveIndex(index);
+                  setNavigating(true);
+                  scrollToStep(index);
+                }}
+                onLayout={(event) => {
+                  stepOffsets.current[index] = event.nativeEvent.layout.y;
+                }}
               >
-                <View style={[styles.check, checked && styles.checkOn]}>
-                  {checked ? <Ionicons name="checkmark" size={14} color={colors.onAccent} /> : null}
+                <View style={styles.stepRail}>
+                  <View
+                    style={[
+                      styles.stepIcon,
+                      step.isStart && styles.stepIconStart,
+                      step.isEnd && styles.stepIconEnd,
+                      done && styles.stepIconDone
+                    ]}
+                  >
+                    <Ionicons
+                      name={iconFor(step, done)}
+                      size={14}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                  {index < directions.length - 1 ? <View style={styles.stepLine} /> : null}
                 </View>
-                <Text style={[styles.shopItemText, checked && styles.shopItemTextOn]}>
-                  {routeItem.name}
-                </Text>
+                <View style={styles.stepCopy}>
+                  <Text style={styles.stepInstruction}>{step.instruction}</Text>
+                  <Text style={styles.stepDetail}>{step.detail}</Text>
+                  {step.legMinutes > 0 ? (
+                    <Text style={styles.stepLeg}>{step.legMinutes} min</Text>
+                  ) : null}
+                  {step.itemCount > 0 ? (
+                    <View style={styles.itemList}>
+                      {step.items.map((routeItem) => {
+                        const checked = checkedIds.has(routeItem.id);
+                        return (
+                          <PressableScale
+                            key={routeItem.id}
+                            style={styles.itemRow}
+                            onPress={() => toggleItem(routeItem.id)}
+                          >
+                            <Ionicons
+                              name={checked ? 'checkbox' : 'square-outline'}
+                              size={18}
+                              color={checked ? MAPS.green : MAPS.muted}
+                            />
+                            <Text style={[styles.itemName, checked && styles.itemNameChecked]}>
+                              {routeItem.name}
+                            </Text>
+                          </PressableScale>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
               </PressableScale>
             );
           })}
-          <View style={styles.shopNav}>
+        </View>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        {navigating ? (
+          <View style={styles.navRow}>
             <PressableScale
-              style={[styles.navButton, stopIndex === 0 && styles.navButtonDisabled]}
-              onPress={() => stopIndex > 0 && setStopIndex(stopIndex - 1)}
+              style={[styles.secondaryButton, activeIndex === 0 && styles.disabled]}
+              onPress={() => {
+                if (activeIndex === 0) return;
+                const nextIndex = activeIndex - 1;
+                setActiveIndex(nextIndex);
+                scrollToStep(nextIndex);
+              }}
             >
-              <Text style={styles.navButtonText}>Back</Text>
+              <Text style={styles.secondaryButtonText}>Previous</Text>
             </PressableScale>
-            <PressableScale style={styles.nextButton} onPress={goNext}>
-              <Text style={styles.nextButtonText}>
-                {stopIndex === stops.length - 1 ? 'Finish' : 'Next stop'}
+            <PressableScale style={styles.primaryButton} onPress={goNext}>
+              <Text style={styles.primaryButtonText}>
+                {activeIndex === directions.length - 1 ? 'Done' : 'Next'}
               </Text>
             </PressableScale>
           </View>
-        </FadeIn>
-        </ScrollView>
-      ) : (
-        <ScrollView style={styles.pathList}>
-          {summary.route.map((step, index) => {
-            const sectionDone = step.itemCount > 0 && step.items.every((routeItem) => checkedIds.has(routeItem.id));
-            return (
-              <FadeIn key={`${step.section}-${index}`} delay={index * 40}>
-                <View style={[styles.pathCard, sectionDone && styles.pathCardDone]}>
-                  <Text style={styles.pathOrder}>{step.order}</Text>
-                  <View style={styles.pathCopy}>
-                    <Text style={styles.pathName}>{step.sectionName}</Text>
-                    {step.itemCount > 0 && (
-                      <Text style={styles.pathItems}>
-                        {step.items.map((routeItem) => routeItem.name).join(' · ')}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              </FadeIn>
-            );
-          })}
-        </ScrollView>
-      )}
-    </Screen>
+        ) : (
+          <PressableScale
+            style={styles.primaryButton}
+            onPress={() => {
+              setActiveIndex(0);
+              setNavigating(true);
+              scrollToStep(0);
+            }}
+          >
+            <Ionicons name="navigate" size={18} color="#FFFFFF" />
+            <Text style={styles.primaryButtonText}>Start</Text>
+          </PressableScale>
+        )}
+      </View>
+    </View>
   );
 }
 
+function iconFor(step, done) {
+  if (done) return 'checkmark';
+  if (step.maneuver === 'start') return 'ellipse';
+  if (step.maneuver === 'arrive') return 'flag';
+  return 'walk';
+}
+
 const styles = StyleSheet.create({
-  modeButton: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: colors.line
+  shell: {
+    flex: 1,
+    backgroundColor: '#F8F9FA',
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center'
   },
-  modeButtonText: {
-    color: colors.accent,
-    fontWeight: '700'
-  },
-  progressBlock: {
-    marginBottom: 16
-  },
-  progressLabel: {
-    color: colors.muted,
-    marginBottom: 8
-  },
-  shopScroll: {
-    paddingBottom: 20
-  },
-  shopCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.line
-  },
-  stopCount: {
-    color: colors.warm,
-    fontWeight: '700',
-    marginBottom: 6
-  },
-  stopName: {
-    color: colors.ink,
-    fontFamily: fonts.display,
-    fontSize: 30,
-    marginBottom: 18
-  },
-  shopItem: {
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+    gap: 12
   },
-  shopItemOn: {
-    opacity: 0.7
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: MAPS.sheet,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: MAPS.line
   },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-    marginRight: 12,
+  topCopy: {
+    flex: 1
+  },
+  eta: {
+    color: MAPS.text,
+    fontSize: 28,
+    fontWeight: '700'
+  },
+  etaMeta: {
+    color: MAPS.muted,
+    marginTop: 2
+  },
+  modeChip: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: MAPS.blueSoft,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  checkOn: {
-    backgroundColor: colors.accent
-  },
-  shopItemText: {
-    color: colors.ink,
-    fontSize: 18,
-    textTransform: 'capitalize'
-  },
-  shopItemTextOn: {
-    textDecorationLine: 'line-through',
-    color: colors.muted
-  },
-  shopNav: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 18,
-    paddingTop: 8
-  },
-  navButton: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16
-  },
-  navButtonDisabled: {
-    opacity: 0.4
-  },
-  navButtonText: {
-    color: colors.ink,
-    fontWeight: '700'
-  },
-  nextButton: {
-    flex: 1.4,
-    minHeight: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16
-  },
-  nextButtonText: {
-    color: colors.onAccent,
-    fontWeight: '700'
-  },
-  pathList: {
-    flex: 1
-  },
-  pathCard: {
-    flexDirection: 'row',
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: 14,
+  navBanner: {
+    marginHorizontal: 16,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: colors.line
+    backgroundColor: MAPS.blue,
+    borderRadius: radius.md,
+    padding: 14
   },
-  pathCardDone: {
-    backgroundColor: colors.accentSoft
-  },
-  pathOrder: {
-    color: colors.accent,
-    fontWeight: '800',
-    width: 22
-  },
-  pathCopy: {
-    flex: 1
-  },
-  pathName: {
-    color: colors.ink,
+  navKicker: {
+    color: '#D2E3FC',
     fontWeight: '700',
     marginBottom: 4
   },
-  pathItems: {
-    color: colors.muted,
+  navInstruction: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700'
+  },
+  navDetail: {
+    color: '#E8F0FE',
+    marginTop: 4
+  },
+  scroll: {
+    flex: 1
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 16
+  },
+  sheet: {
+    backgroundColor: MAPS.sheet,
+    borderRadius: radius.lg,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: MAPS.line
+  },
+  sheetHeader: {
+    marginBottom: 8
+  },
+  sheetTitle: {
+    color: MAPS.text,
+    fontSize: 18,
+    fontWeight: '700'
+  },
+  sheetMeta: {
+    color: MAPS.muted,
+    marginTop: 2
+  },
+  step: {
+    flexDirection: 'row',
+    paddingVertical: 8,
+    borderRadius: 12
+  },
+  stepActive: {
+    backgroundColor: MAPS.blueSoft
+  },
+  stepRail: {
+    width: 28,
+    alignItems: 'center'
+  },
+  stepIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: MAPS.blue,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  stepIconStart: {
+    backgroundColor: MAPS.green
+  },
+  stepIconEnd: {
+    backgroundColor: MAPS.red
+  },
+  stepIconDone: {
+    backgroundColor: MAPS.green
+  },
+  stepLine: {
+    width: 3,
+    flex: 1,
+    minHeight: 28,
+    backgroundColor: MAPS.blue,
+    marginTop: 4,
+    borderRadius: 2
+  },
+  stepCopy: {
+    flex: 1,
+    paddingLeft: 8,
+    paddingBottom: 8
+  },
+  stepInstruction: {
+    color: MAPS.text,
+    fontSize: 16,
+    fontWeight: '700'
+  },
+  stepDetail: {
+    color: MAPS.muted,
+    marginTop: 2,
+  },
+  stepLeg: {
+    color: MAPS.blue,
+    marginTop: 4,
+    fontWeight: '600',
+    fontSize: 12
+  },
+  itemList: {
+    marginTop: 8
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6
+  },
+  itemName: {
+    color: MAPS.text,
     textTransform: 'capitalize'
+  },
+  itemNameChecked: {
+    color: MAPS.muted,
+    textDecorationLine: 'line-through'
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    paddingTop: 8
+  },
+  navRow: {
+    flexDirection: 'row',
+    gap: 10
+  },
+  primaryButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 24,
+    backgroundColor: MAPS.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 16
+  },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 16
+  },
+  secondaryButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: MAPS.line,
+    backgroundColor: MAPS.sheet,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  secondaryButtonText: {
+    color: MAPS.text,
+    fontWeight: '700'
+  },
+  disabled: {
+    opacity: 0.4
   },
   emptyText: {
     color: colors.muted,

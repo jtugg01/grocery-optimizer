@@ -51,7 +51,7 @@ function ListStack() {
     >
       <Stack.Screen name="ListHome" component={ListScreen} options={{ title: 'Today’s list' }} />
       <Stack.Screen name="StoreSelect" component={StoreSelectScreen} options={{ title: 'Choose a store' }} />
-      <Stack.Screen name="Route" component={RouteScreen} options={{ title: 'Shop this stop' }} />
+      <Stack.Screen name="Route" component={RouteScreen} options={{ title: 'Directions' }} />
     </Stack.Navigator>
   );
 }

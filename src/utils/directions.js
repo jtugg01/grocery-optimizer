@@ -1,0 +1,55 @@
+function buildDirections(route = []) {
+  return route.map((step, index) => {
+    const previous = route[index - 1];
+    const isStart = step.section === 'entrance' || index === 0;
+    const isEnd = step.section === 'checkout' || index === route.length - 1;
+    const items = step.items || [];
+    const itemNames = items.map((item) => item.name);
+
+    let instruction = `Walk to ${step.sectionName}`;
+    let detail = itemNames.length
+      ? `Pick up ${itemNames.join(', ')}`
+      : 'Continue along the store path';
+    let maneuver = 'walk';
+
+    if (isStart) {
+      instruction = `Start at ${step.sectionName}`;
+      detail = 'Begin the in-store route';
+      maneuver = 'start';
+    } else if (isEnd) {
+      instruction = `Arrive at ${step.sectionName}`;
+      detail = 'You have collected the listed items';
+      maneuver = 'arrive';
+    } else if (previous) {
+      instruction = `Continue to ${step.sectionName}`;
+    }
+
+    return {
+      ...step,
+      instruction,
+      detail,
+      maneuver,
+      legMinutes: isStart ? 0 : 1,
+      isStart,
+      isEnd
+    };
+  });
+}
+
+function summarizeDirections(directions = []) {
+  const stops = directions.filter((step) => !step.isStart && !step.isEnd);
+  const minutes = Math.max(
+    1,
+    directions.reduce((sum, step) => sum + (step.legMinutes || 0), 0) + stops.length
+  );
+  return {
+    minutes,
+    stopCount: stops.length,
+    label: `${minutes} min · ${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}`
+  };
+}
+
+module.exports = {
+  buildDirections,
+  summarizeDirections
+};

@@ -6,6 +6,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export default function PressableScale({
   children,
   onPress,
+  onLayout,
   style,
   disabled = false,
   scaleTo = 0.97
@@ -25,6 +26,7 @@ export default function PressableScale({
     <AnimatedPressable
       disabled={disabled}
       onPress={onPress}
+      onLayout={onLayout}
       onPressIn={() => animateTo(scaleTo)}
       onPressOut={() => animateTo(1)}
       style={[style, { transform: [{ scale }] }]}
