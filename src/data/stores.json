@@ -24,7 +24,7 @@
         "checkout": { "order": 15, "name": "Checkout" }
       },
       "categories": {
-        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "grape", "grapes", "orange", "oranges", "lemon", "lemons", "lime", "limes", "broccoli", "spinach", "kale", "avocado", "mushroom", "mushrooms", "cucumber", "pepper", "peppers", "cilantro", "berries", "strawberry", "strawberries", "blueberry", "blueberries"],
+        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "grape", "grapes", "orange", "oranges", "lemon", "lemons", "lime", "limes", "broccoli", "spinach", "kale", "avocado", "mushroom", "mushrooms", "cucumber", "pepper", "peppers", "cilantro", "berries", "strawberry", "strawberries", "blueberry", "blueberries", "corn", "eggplant", "zucchini", "celery", "cabbage"],
         "bakery": ["bread", "bagel", "bagels", "croissant", "donut", "donuts", "pastry", "muffin", "muffins", "cake", "tortilla", "tortillas", "rolls"],
         "deli": ["rotisserie chicken", "deli meat", "turkey", "ham", "roast beef", "sandwich", "hummus", "salami"],
         "dairy": ["milk", "cheese", "yogurt", "butter", "cream", "sour cream", "cottage cheese", "eggs", "egg", "half and half", "cream cheese"],
@@ -65,7 +65,7 @@
         "checkout": { "order": 16, "name": "Checkout" }
       },
       "categories": {
-        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "grape", "grapes", "orange", "oranges", "lemon", "lime", "broccoli", "spinach", "kale", "avocado", "mushroom", "cucumber", "berries"],
+        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "grape", "grapes", "orange", "oranges", "lemon", "lime", "broccoli", "spinach", "kale", "avocado", "mushroom", "cucumber", "berries", "corn", "eggplant", "zucchini", "celery", "cabbage"],
         "floral": ["flowers", "bouquet", "roses", "flower"],
         "dairy": ["milk", "cheese", "yogurt", "butter", "cream", "sour cream", "cottage cheese", "eggs", "egg", "cream cheese"],
         "meat": ["chicken", "beef", "pork", "steak", "ground beef", "lamb", "ribs", "bacon", "sausage", "chicken breast"],
@@ -107,7 +107,7 @@
         "checkout": { "order": 16, "name": "Checkout" }
       },
       "categories": {
-        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "grape", "orange", "broccoli", "spinach", "avocado", "cucumber"],
+        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "grape", "orange", "broccoli", "spinach", "avocado", "cucumber", "corn", "eggplant", "zucchini", "celery", "cabbage"],
         "bakery": ["bread", "bagel", "croissant", "pastry", "cake", "muffin", "tortillas"],
         "deli": ["rotisserie chicken", "deli meat", "turkey", "ham", "hummus"],
         "meat": ["chicken", "beef", "pork", "steak", "ground beef", "bacon", "sausage"],
@@ -119,7 +119,7 @@
         "aisle_4": ["pasta", "rice", "oats", "oatmeal", "quinoa"],
         "aisle_5": ["flour", "sugar", "oil", "olive oil", "cooking oil", "baking powder", "vanilla", "ketchup", "mustard", "mayo", "salsa"],
         "aisle_6": ["soap", "shampoo", "toothpaste", "deodorant", "lotion", "tissues"],
-        "aisle_7": ["paper towels", "toilet paper", "dish soap", "laundry detergent", "detergent", "trash bags"],
+        "aisle_7": ["paper towels", "toilet paper", "dish soap", "laundry detergent", "detergent", "trash bags", "aluminum foil", "foil", "plastic wrap"],
         "aisle_8": ["dog food", "cat food", "pet food", "pet supplies", "cat litter"]
       }
     },
@@ -141,12 +141,12 @@
         "checkout": { "order": 9, "name": "Checkout" }
       },
       "categories": {
-        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "avocado", "broccoli", "cucumber"],
+        "produce": ["apple", "apples", "banana", "bananas", "carrot", "carrots", "lettuce", "tomato", "tomatoes", "potato", "potatoes", "onion", "onions", "garlic", "avocado", "broccoli", "cucumber", "corn", "eggplant", "zucchini", "celery", "cabbage", "spinach"],
         "dairy": ["milk", "cheese", "yogurt", "butter", "eggs", "egg", "cream", "sour cream"],
-        "meat": ["chicken", "beef", "pork", "steak", "ground beef", "bacon", "sausage", "deli meat"],
+        "meat": ["chicken", "beef", "pork", "steak", "ground beef", "bacon", "sausage", "deli meat", "turkey", "ham"],
         "bread": ["bread", "bagel", "bagels", "pastry", "croissant", "muffin", "tortillas"],
         "frozen": ["frozen pizza", "pizza", "ice cream", "frozen vegetables", "frozen chicken", "waffles"],
-        "aisle_1": ["pasta", "rice", "canned goods", "canned beans", "canned soup", "soup", "snacks", "chips", "crackers", "cereal", "oats", "flour", "sugar", "ketchup", "olive oil", "peanut butter", "paper towels", "toilet paper", "dish soap", "laundry detergent"],
+        "aisle_1": ["pasta", "rice", "canned goods", "canned beans", "canned soup", "soup", "canned tuna", "snacks", "chips", "crackers", "cereal", "oats", "flour", "sugar", "ketchup", "olive oil", "peanut butter", "popcorn", "paper towels", "toilet paper", "dish soap", "laundry detergent", "aluminum foil"],
         "aisle_2": ["juice", "soda", "water", "coffee", "tea"],
         "aisle_3": ["soap", "shampoo", "toothpaste", "deodorant", "lotion", "tissues"]
       }
@@ -171,16 +171,16 @@
         "checkout": { "order": 11, "name": "Checkout" }
       },
       "categories": {
-        "produce": ["apple", "apples", "banana", "bananas", "carrot", "lettuce", "tomato", "potato", "onion", "garlic", "avocado", "berries"],
+        "produce": ["apple", "apples", "banana", "bananas", "carrot", "lettuce", "tomato", "potato", "onion", "garlic", "avocado", "berries", "corn", "eggplant", "broccoli", "spinach", "cucumber", "grapes", "orange", "lemon", "lime"],
         "bakery": ["bread", "bagel", "croissant", "cake", "muffin", "tortillas"],
-        "deli": ["rotisserie chicken", "deli meat", "hummus"],
-        "meat": ["chicken", "beef", "pork", "steak", "ground beef", "bacon"],
-        "dairy": ["milk", "cheese", "yogurt", "butter", "eggs", "egg"],
-        "frozen": ["frozen pizza", "pizza", "ice cream", "frozen vegetables", "frozen chicken"],
-        "pantry": ["pasta", "rice", "cereal", "snacks", "chips", "crackers", "nuts", "canned soup", "soup", "oats", "flour", "olive oil", "peanut butter"],
+        "deli": ["rotisserie chicken", "deli meat", "hummus", "turkey", "ham"],
+        "meat": ["chicken", "beef", "pork", "steak", "ground beef", "bacon", "sausage", "ground turkey"],
+        "dairy": ["milk", "cheese", "yogurt", "butter", "eggs", "egg", "cream", "sour cream"],
+        "frozen": ["frozen pizza", "pizza", "ice cream", "frozen vegetables", "frozen chicken", "waffles"],
+        "pantry": ["pasta", "rice", "cereal", "snacks", "chips", "crackers", "nuts", "canned soup", "soup", "canned tuna", "oats", "flour", "olive oil", "peanut butter", "popcorn", "ketchup"],
         "beverages": ["juice", "soda", "water", "coffee", "tea"],
-        "household": ["paper towels", "toilet paper", "detergent", "laundry detergent", "dish soap", "trash bags"],
-        "health_beauty": ["soap", "shampoo", "vitamins", "toothpaste", "deodorant"]
+        "household": ["paper towels", "toilet paper", "detergent", "laundry detergent", "dish soap", "trash bags", "aluminum foil"],
+        "health_beauty": ["soap", "shampoo", "vitamins", "toothpaste", "deodorant", "tissues"]
       }
     }
   ]

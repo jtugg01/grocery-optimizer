@@ -13,6 +13,58 @@ function normalize(value) {
     .replace(/\s+/g, ' ');
 }
 
+function tokenize(value) {
+  const normalized = normalize(value);
+  return normalized ? normalized.split(' ') : [];
+}
+
+function stemToken(token) {
+  if (token.length <= 3) return token;
+  if (token.endsWith('ies') && token.length > 4) {
+    return `${token.slice(0, -3)}y`;
+  }
+  if (/(?:s|x|z|ch|sh)es$/.test(token) && token.length > 4) {
+    return token.slice(0, -2);
+  }
+  if (token.endsWith('oes') && token.length > 4) {
+    return token.slice(0, -2);
+  }
+  if (token.endsWith('s') && !token.endsWith('ss')) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function tokensEqual(left, right) {
+  return left === right || stemToken(left) === stemToken(right);
+}
+
+function containsTokenSequence(haystack, needle) {
+  if (!needle.length || needle.length > haystack.length) return false;
+
+  for (let i = 0; i <= haystack.length - needle.length; i += 1) {
+    let matched = true;
+    for (let j = 0; j < needle.length; j += 1) {
+      if (!tokensEqual(haystack[i + j], needle[j])) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+
+  return false;
+}
+
+function termsMatch(inputNormalized, catalogTerm) {
+  const inputTokens = tokenize(inputNormalized);
+  const termTokens = tokenize(catalogTerm);
+  return (
+    containsTokenSequence(inputTokens, termTokens) ||
+    containsTokenSequence(termTokens, inputTokens)
+  );
+}
+
 class CategoryEngine {
   constructor(stores = storesData.stores) {
     this.stores = stores;
@@ -84,15 +136,15 @@ class CategoryEngine {
       };
     }
 
-    const match = index.terms.find(({ term }) => {
-      return normalized.includes(term) || term.includes(normalized);
-    });
+    const inputTokens = tokenize(normalized);
+    const match = index.terms.find(({ term }) => termsMatch(normalized, term));
 
     if (match) {
+      const termTokens = tokenize(match.term);
       return {
         section: match.sectionId,
         sectionName: this.sectionName(store, match.sectionId),
-        confidence: normalized.includes(match.term) ? 'medium' : 'low'
+        confidence: containsTokenSequence(inputTokens, termTokens) ? 'medium' : 'low'
       };
     }
 
