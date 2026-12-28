@@ -13,6 +13,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import floorPlans from '../data/floorPlans';
 import { buildMapLegs } from '../engines/floorMap';
+import { getFacilities, getShelves, locateItem, registerLocation } from '../engines/mapDetails';
+import { useGroceryStore } from '../store';
 
 const BLUE = '#1A73E8';
 
@@ -51,6 +53,73 @@ const COMPACT_AISLES = {
 function sectionName(store, id) {
   if (id === 'uncategorized') return 'Other items';
   return store.layout[id]?.name || id;
+}
+
+function ShelfDetails({ store, sectionId, section, mapId, step, checkedIds, highlightShelf, color }) {
+  const shelves = getShelves(store, sectionId, mapId);
+  if (!shelves.length) return null;
+  const needed = new Set();
+  const collected = new Set();
+  (step?.items || []).forEach((item) => {
+    const shelf = locateItem(store, sectionId, item.name, mapId);
+    if (!shelf) return;
+    if (checkedIds && checkedIds.has(item.id)) collected.add(shelf.id);
+    else needed.add(shelf.id);
+  });
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {shelves.map((shelf) => {
+        const highlighted = needed.has(shelf.id) || highlightShelf === shelf.id;
+        const fill = highlightShelf === shelf.id
+          ? '#F9AB00'
+          : needed.has(shelf.id)
+            ? BLUE
+            : collected.has(shelf.id)
+              ? '#188038'
+              : color;
+        const start = (shelf.bayIndex * 100) / 3;
+        let position;
+        if (section.kind === 'vertical') {
+          position = {
+            top: `${start + 1}%`,
+            height: '31%',
+            width: '18%',
+            ...(shelf.sideIndex === 0 ? { left: 0 } : { right: 0 })
+          };
+        } else if (section.kind === 'horizontal') {
+          position = {
+            left: `${start + 1}%`,
+            width: '31%',
+            height: '18%',
+            ...(shelf.sideIndex === 0 ? { top: 0 } : { bottom: 0 })
+          };
+        } else {
+          const tall = section.rect[3] > section.rect[2] * 1.5;
+          const onLeft = section.rect[0] < 10;
+          position = tall
+            ? {
+                top: `${start + 2}%`,
+                height: '29%',
+                width: 5,
+                ...(onLeft ? { left: 1 } : { right: 1 })
+              }
+            : { left: `${start + 2}%`, width: '29%', top: 2, height: 4 };
+        }
+        return (
+          <View
+            key={shelf.id}
+            style={{
+              position: 'absolute',
+              backgroundColor: fill,
+              borderRadius: 2,
+              ...position
+            }}
+          />
+        );
+      })}
+    </View>
+  );
 }
 
 function Segment({ a, b, width, height, color, thickness }) {
@@ -177,15 +246,31 @@ export default function StoreMap({
   selectedSection = null,
   onSelectSection,
   checkedIds,
-  availableHeight = 0
+  availableHeight = 0,
+  mapId = null,
+  highlightShelf = null
 }) {
   const [containerWidth, setContainerWidth] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [layers, setLayers] = useState({ shelves: true, facilities: true, arrows: true });
   const { height: windowHeight } = useWindowDimensions();
-  const plan = floorPlans[store?.id];
+  const savedLocation = useGroceryStore((state) =>
+    store
+      ? state.storeLocations.find(
+          (location) => location.id === state.activeLocations[store.id] && location.storeId === store.id
+        ) || null
+      : null
+  );
+  const savedMapId = useMemo(
+    () => (store ? registerLocation(store.id, savedLocation) : null),
+    [store, savedLocation]
+  );
+  const effectiveMapId = mapId && floorPlans[mapId] ? mapId : savedMapId;
+  const plan = floorPlans[effectiveMapId];
   const legs = useMemo(
-    () => (store ? buildMapLegs(store.id, route) : []),
-    [store, route]
+    () => (store ? buildMapLegs(effectiveMapId, route) : []),
+    [store, effectiveMapId, route]
   );
 
   if (!store || !plan) return null;
@@ -233,9 +318,20 @@ export default function StoreMap({
     >
       <View style={styles.header}>
         <View style={styles.headerCopy}>
-          <Text style={styles.title}>{store.name} store map</Text>
+          <Text style={styles.title} numberOfLines={1}>
+          {(!mapId || mapId === savedMapId) && savedLocation ? savedLocation.name : store.name} store map
+        </Text>
           <Text style={styles.subtitle}>Overhead view · illustrative layout</Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Map layers"
+          accessibilityState={{ expanded: layersOpen }}
+          onPress={() => setLayersOpen((value) => !value)}
+          style={[styles.zoom, layersOpen && { backgroundColor: '#E8F0FE' }]}
+        >
+          <Ionicons name="layers-outline" size={18} color="#202124" />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={zoomed ? 'Fit map to screen' : 'Zoom in on map'}
@@ -246,6 +342,28 @@ export default function StoreMap({
           <Text style={styles.zoomText}>{zoomed ? 'Fit' : 'Zoom'}</Text>
         </Pressable>
       </View>
+
+      {layersOpen ? (
+        <View style={styles.layers}>
+          {[['shelves', 'Shelves'], ['facilities', 'Facilities'], ['arrows', 'Direction arrows']].map(([id, label]) => (
+            <Pressable
+              key={id}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: layers[id] }}
+              aria-checked={layers[id]}
+              onPress={() => setLayers((value) => ({ ...value, [id]: !value[id] }))}
+              style={[styles.layerChip, layers[id] && styles.layerChipOn]}
+            >
+              <Ionicons
+                name={layers[id] ? 'checkmark-circle' : 'ellipse-outline'}
+                size={14}
+                color={layers[id] ? BLUE : '#5F6368'}
+              />
+              <Text style={styles.layerText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       {containerWidth > 0 ? (
         <ScrollView
@@ -299,9 +417,54 @@ export default function StoreMap({
                     }
                   ]}
                 >
+                  {layers.shelves && section.kind !== 'door' ? (
+                    <ShelfDetails
+                      store={store}
+                      sectionId={id}
+                      section={section}
+                      mapId={effectiveMapId}
+                      step={step}
+                      checkedIds={checkedIds}
+                      highlightShelf={highlightShelf}
+                      color={COLORS[id] ? COLORS[id][1] : '#C9C2B3'}
+                    />
+                  ) : null}
                 </Pressable>
               );
             })}
+
+            {layers.facilities ? getFacilities(effectiveMapId).map((facility) => {
+              const [x, y, w, h] = facility.rect;
+              return (
+                <View
+                  key={facility.id}
+                  pointerEvents="none"
+                  accessibilityLabel={facility.name}
+                  style={[
+                    styles.facility,
+                    {
+                      left: (x / 100) * width,
+                      top: (y / 100) * height,
+                      width: (w / 100) * width,
+                      height: (h / 100) * height
+                    }
+                  ]}
+                >
+                  {(w / 100) * width >= 70 ? (
+                    <Ionicons
+                      name={facility.name === 'Carts' ? 'cart-outline' : facility.name === 'Restrooms' ? 'man-outline' : facility.name === 'Food court' ? 'restaurant-outline' : 'refresh-outline'}
+                      size={13}
+                      color="#5F6368"
+                    />
+                  ) : null}
+                  <Text numberOfLines={1} style={[styles.facilityText, { fontSize: small ? 7.5 : 10 }]}>
+                    {(w / 100) * width < 70
+                      ? ({ Restrooms: 'WC', Recycling: 'Bins', 'Food court': 'Food' }[facility.name] || facility.name)
+                      : facility.name}
+                  </Text>
+                </View>
+              );
+            }) : null}
 
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {renderLegs(() => true, '#FFFFFF', 8, 'casing')}
@@ -309,6 +472,47 @@ export default function StoreMap({
               {navigating ? renderLegs((i) => i < activeIndex, '#A0A6AD', 4, 'done') : null}
               {navigating ? renderLegs((i) => i === activeIndex, '#1558D6', 5.5, 'active') : null}
 
+              {layers.arrows ? (() => {
+                const placed = legs
+                  .filter((leg) => leg.length)
+                  .map((leg) => {
+                    const end = leg[leg.length - 1];
+                    return [(end[0] / 100) * width, (end[1] / 100) * height];
+                  });
+                return legs.map((leg, index) => {
+                if (index === 0 || (navigating && index < activeIndex)) return null;
+                return leg.slice(1).map((point, i) => {
+                  const a = leg[i];
+                  const dx = ((point[0] - a[0]) / 100) * width;
+                  const dy = ((point[1] - a[1]) / 100) * height;
+                  if (Math.abs(dx) + Math.abs(dy) < 45) return null;
+                  const mx = ((a[0] + point[0]) / 200) * width;
+                  const my = ((a[1] + point[1]) / 200) * height;
+                  if (placed.some(([px, py]) => Math.hypot(px - mx, py - my) < 22)) return null;
+                  placed.push([mx, my]);
+                  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+                  return (
+                    <View
+                      key={`arrow-${index}-${i}`}
+                      style={{
+                        position: 'absolute',
+                        left: ((a[0] + point[0]) / 200) * width - 6,
+                        top: ((a[1] + point[1]) / 200) * height - 6,
+                        width: 12,
+                        height: 12,
+                        borderRadius: 6,
+                        backgroundColor: navigating && index === activeIndex ? '#1558D6' : BLUE,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transform: [{ rotate: `${angle}deg` }]
+                      }}
+                    >
+                      <Ionicons name="arrow-forward" size={9} color="#FFFFFF" />
+                    </View>
+                  );
+                });
+              });
+              })() : null}
             </View>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {Object.entries(plan.sections).map(([id, section]) => {
@@ -480,6 +684,12 @@ const styles = StyleSheet.create({
   },
   zoomText: { color: '#202124', fontWeight: '600', fontSize: 13 },
   mapScroll: { flexGrow: 1, justifyContent: 'center' },
+  layers: { position: 'absolute', top: 54, left: 12, right: 12, zIndex: 20, elevation: 5, flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 8, backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#DADCE0' },
+  layerChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DADCE0' },
+  layerChipOn: { backgroundColor: '#E8F0FE', borderColor: '#AECBFA' },
+  layerText: { color: '#202124', fontSize: 12, fontWeight: '600' },
+  facility: { position: 'absolute', flexDirection: 'row', gap: 2, backgroundColor: '#F8F7F2', borderWidth: 1, borderColor: '#D0D0C8', borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  facilityText: { color: '#5F6368', textAlign: 'center', fontWeight: '600' },
   floor: {
     backgroundColor: '#ECEAE2',
     borderWidth: 0,

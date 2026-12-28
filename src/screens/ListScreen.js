@@ -105,7 +105,7 @@ export default function ListScreen({ navigation }) {
     const store = categoryEngine.getStore(selectedStoreId);
     const categorizedItems = categoryEngine.categorizeList(items, selectedStoreId);
     const summary = new RouteOptimizer(store, categorizedItems).getSummary();
-    navigation.navigate('Route', { summary });
+    navigation.navigate('Route', { summary, listId: currentListId });
   };
 
   const handleClearList = async () => {
