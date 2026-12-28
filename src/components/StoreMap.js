@@ -36,6 +36,18 @@ const SHORT_NAMES = {
   bread: 'Bakery'
 };
 
+const COMPACT_AISLES = {
+  'Snacks & Cereal': 'Snacks',
+  'Canned Goods': 'Canned',
+  'Pasta & Grains': 'Pasta',
+  'Pasta & Rice': 'Pasta',
+  'Baking & Cooking': 'Baking',
+  'Health & Beauty': 'Health',
+  'Household & Pets': 'Home',
+  'Pets & Garden': 'Pets',
+  'Condiments & Sauces': 'Sauces'
+};
+
 function sectionName(store, id) {
   if (id === 'uncategorized') return 'Other items';
   return store.layout[id]?.name || id;
@@ -310,6 +322,17 @@ export default function StoreMap({
                 const rotate = vertical || (section.kind === 'department' && pw < 52 && ph > pw * 1.6);
                 const fontSize = width < 300 ? 8.5 : small ? 10 : 12;
                 const labelWidth = Math.max(10, ph - (vertical ? 30 : 6));
+                const prefix = contents ? `${aisle.replace('Aisle ', '')} · ` : '';
+                let rotatedLabel = contents ? `${prefix}${contents}` : short;
+                const capacity = Math.floor(labelWidth / (fontSize * 0.55));
+                if (contents && rotatedLabel.length > capacity) {
+                  const compact = COMPACT_AISLES[contents] || contents;
+                  rotatedLabel = `${prefix}${compact}`;
+                }
+                const rotatedFontSize = Math.max(
+                  7.5,
+                  Math.min(fontSize, labelWidth / Math.max(1, rotatedLabel.length * 0.55))
+                );
 
                 return (
                   <View
@@ -322,25 +345,23 @@ export default function StoreMap({
                         style={{
                           position: 'absolute',
                           width: labelWidth,
-                          height: pw >= 30 && vertical ? 30 : 18,
+                          height: 18,
                           left: (pw - labelWidth) / 2,
-                          top: ph / 2 - (pw >= 30 && vertical ? 15 : 9),
+                          top: ph / 2 - 9,
                           alignItems: 'center',
                           justifyContent: 'center',
                           transform: [{ rotate: '-90deg' }]
                         }}
                       >
                         <Text
-                          numberOfLines={pw >= 30 && vertical ? 2 : 1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.75}
-                          style={[styles.label, styles.labelOverlay, { fontSize, lineHeight: fontSize + 2 }]}
+                          numberOfLines={1}
+                          style={[styles.label, styles.labelOverlay, { fontSize: rotatedFontSize }]}
                         >
-                          {contents ? `${aisle.replace('Aisle ', '')} · ${contents}` : short}
+                          {rotatedLabel}
                         </Text>
                       </View>
                     ) : (
-                      <View style={styles.centerLabel}>
+                      <View style={[styles.centerLabel, section.kind === 'horizontal' && { left: 12, right: 12 }]}>
                         <Text style={[styles.label, styles.labelOverlay, { fontSize }]}>
                           {contents ? `${aisle.replace('Aisle ', '')} · ${contents}` : short}
                         </Text>

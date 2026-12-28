@@ -158,7 +158,31 @@ export default function RouteScreen({ route, navigation }) {
               {activeStep.isEnd ? 'Arriving' : `Step ${activeIndex + 1} of ${directions.length}`}
             </Text>
             <Text style={styles.navInstruction}>{activeStep.instruction}</Text>
-            <Text style={styles.navDetail}>{activeStep.detail}</Text>
+            {view === 'map' && activeStep.items.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerItems}>
+                {activeStep.items.map((item) => {
+                  const checked = checkedIds.has(item.id);
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                      aria-checked={checked}
+                      accessibilityLabel={item.name}
+                      onPress={() => toggleItem(item.id)}
+                      style={styles.bannerItem}
+                    >
+                      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={15} color="#FFFFFF" />
+                      <Text style={[styles.navDetail, styles.bannerItemText, checked && styles.bannerItemChecked]}>
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <Text style={styles.navDetail}>{activeStep.detail}</Text>
+            )}
           </View>
         </View>
       ) : null}
@@ -394,6 +418,23 @@ const styles = StyleSheet.create({
   },
   navCopy: {
     flex: 1
+  },
+  bannerItems: {
+    gap: 12,
+    paddingTop: 4
+  },
+  bannerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 2
+  },
+  bannerItemText: {
+    marginTop: 0,
+    textTransform: 'capitalize'
+  },
+  bannerItemChecked: {
+    textDecorationLine: 'line-through'
   },
   tabs: {
     flexDirection: 'row',

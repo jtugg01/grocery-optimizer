@@ -97,11 +97,11 @@ const floorPlans = {
     meat: department([26, 2, 22, 12], 'horizontal', 18),
     dairy: department([50, 2, 22, 12], 'horizontal', 18),
     frozen: department([74, 2, 24, 12], 'horizontal', 18),
-    ...verticalAisles(['aisle_1', 'aisle_2', 'aisle_3', 'aisle_4'], 22, 15, 10, 22, 26),
-    ...verticalAisles(['aisle_5', 'aisle_6', 'aisle_7', 'aisle_8'], 22, 15, 10, 56, 26),
+    ...horizontalAisles(['aisle_1', 'aisle_2', 'aisle_3', 'aisle_4'], 22, 26, 22, 16, 12),
+    ...horizontalAisles(['aisle_5', 'aisle_6', 'aisle_7', 'aisle_8'], 54, 26, 22, 16, 12),
     uncategorized: department([85, 22, 13, 60], 'vertical', 82),
     checkout: door([74, 90, 24, 8])
-  }, [18, 82], [18, 52, 86]),
+  }, [18, 51, 82], [18, 86]),
 
   aldi: plan({
     entrance: door([2, 90, 26, 8]),
