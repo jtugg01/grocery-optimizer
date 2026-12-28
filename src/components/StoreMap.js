@@ -96,9 +96,15 @@ function ShelfDetails({ store, sectionId, section, mapId, step, checkedIds, high
           };
         } else {
           const tall = section.rect[3] > section.rect[2] * 1.5;
+          const onLeft = section.rect[0] < 10;
           position = tall
-            ? { top: `${start + 2}%`, height: '29%', left: 2, right: 2, opacity: highlighted ? 0.35 : 0.22 }
-            : { left: `${start + 2}%`, width: '29%', bottom: 2, height: 4 };
+            ? {
+                top: `${start + 2}%`,
+                height: '29%',
+                width: 5,
+                ...(onLeft ? { left: 1 } : { right: 1 })
+              }
+            : { left: `${start + 2}%`, width: '29%', top: 2, height: 4 };
         }
         return (
           <View
@@ -312,7 +318,9 @@ export default function StoreMap({
     >
       <View style={styles.header}>
         <View style={styles.headerCopy}>
-          <Text style={styles.title}>{store.name} store map</Text>
+          <Text style={styles.title} numberOfLines={1}>
+          {(!mapId || mapId === savedMapId) && savedLocation ? savedLocation.name : store.name} store map
+        </Text>
           <Text style={styles.subtitle}>Overhead view · illustrative layout</Text>
         </View>
         <Pressable
@@ -431,6 +439,7 @@ export default function StoreMap({
                 <View
                   key={facility.id}
                   pointerEvents="none"
+                  accessibilityLabel={facility.name}
                   style={[
                     styles.facility,
                     {
@@ -441,13 +450,17 @@ export default function StoreMap({
                     }
                   ]}
                 >
-                  <Ionicons
-                    name={facility.name === 'Carts' ? 'cart-outline' : facility.name === 'Restrooms' ? 'man-outline' : facility.name === 'Food court' ? 'restaurant-outline' : 'refresh-outline'}
-                    size={small ? 11 : 14}
-                    color="#5F6368"
-                  />
-                  <Text numberOfLines={2} style={[styles.facilityText, { fontSize: small ? 7.5 : 10 }]}>
-                    {facility.name}
+                  {(w / 100) * width >= 70 ? (
+                    <Ionicons
+                      name={facility.name === 'Carts' ? 'cart-outline' : facility.name === 'Restrooms' ? 'man-outline' : facility.name === 'Food court' ? 'restaurant-outline' : 'refresh-outline'}
+                      size={13}
+                      color="#5F6368"
+                    />
+                  ) : null}
+                  <Text numberOfLines={1} style={[styles.facilityText, { fontSize: small ? 7.5 : 10 }]}>
+                    {(w / 100) * width < 70
+                      ? ({ Restrooms: 'WC', Recycling: 'Bins', 'Food court': 'Food' }[facility.name] || facility.name)
+                      : facility.name}
                   </Text>
                 </View>
               );
@@ -459,13 +472,24 @@ export default function StoreMap({
               {navigating ? renderLegs((i) => i < activeIndex, '#A0A6AD', 4, 'done') : null}
               {navigating ? renderLegs((i) => i === activeIndex, '#1558D6', 5.5, 'active') : null}
 
-              {layers.arrows ? legs.map((leg, index) => {
+              {layers.arrows ? (() => {
+                const placed = legs
+                  .filter((leg) => leg.length)
+                  .map((leg) => {
+                    const end = leg[leg.length - 1];
+                    return [(end[0] / 100) * width, (end[1] / 100) * height];
+                  });
+                return legs.map((leg, index) => {
                 if (index === 0 || (navigating && index < activeIndex)) return null;
                 return leg.slice(1).map((point, i) => {
                   const a = leg[i];
                   const dx = ((point[0] - a[0]) / 100) * width;
                   const dy = ((point[1] - a[1]) / 100) * height;
                   if (Math.abs(dx) + Math.abs(dy) < 45) return null;
+                  const mx = ((a[0] + point[0]) / 200) * width;
+                  const my = ((a[1] + point[1]) / 200) * height;
+                  if (placed.some(([px, py]) => Math.hypot(px - mx, py - my) < 22)) return null;
+                  placed.push([mx, my]);
                   const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
                   return (
                     <View
@@ -487,7 +511,8 @@ export default function StoreMap({
                     </View>
                   );
                 });
-              }) : null}
+              });
+              })() : null}
             </View>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {Object.entries(plan.sections).map(([id, section]) => {
@@ -659,11 +684,11 @@ const styles = StyleSheet.create({
   },
   zoomText: { color: '#202124', fontWeight: '600', fontSize: 13 },
   mapScroll: { flexGrow: 1, justifyContent: 'center' },
-  layers: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 4, paddingBottom: 8 },
+  layers: { position: 'absolute', top: 54, left: 12, right: 12, zIndex: 20, elevation: 5, flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 8, backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#DADCE0' },
   layerChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DADCE0' },
   layerChipOn: { backgroundColor: '#E8F0FE', borderColor: '#AECBFA' },
   layerText: { color: '#202124', fontSize: 12, fontWeight: '600' },
-  facility: { position: 'absolute', backgroundColor: '#F8F7F2', borderWidth: 1, borderColor: '#D0D0C8', borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  facility: { position: 'absolute', flexDirection: 'row', gap: 2, backgroundColor: '#F8F7F2', borderWidth: 1, borderColor: '#D0D0C8', borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   facilityText: { color: '#5F6368', textAlign: 'center', fontWeight: '600' },
   floor: {
     backgroundColor: '#ECEAE2',

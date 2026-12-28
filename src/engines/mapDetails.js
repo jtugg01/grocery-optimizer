@@ -135,9 +135,8 @@ function getShelves(store, sectionId, mapId = store.id) {
   }
 
   products.forEach((product, index) => {
-    // Fill along the aisle so neighboring products stay together.
-    const groupSize = Math.max(1, Math.ceil(products.length / shelves.length));
-    const target = Math.min(shelves.length - 1, Math.floor(index / groupSize));
+    // Distribute neighboring products evenly along the section.
+    const target = Math.min(shelves.length - 1, Math.floor((index * shelves.length) / products.length));
     shelves[target].products.push(product);
   });
 
@@ -215,8 +214,7 @@ function routeFeet(mapId, route) {
 
 function formatDistance(feet) {
   const rounded = Math.max(0, Math.round(feet / 5) * 5);
-  if (rounded >= 1000) return `${(rounded / 5280).toFixed(1)} mi`;
-  return `${rounded} ft`;
+  return `${rounded.toLocaleString('en-US')} ft`;
 }
 
 function renumber(route) {

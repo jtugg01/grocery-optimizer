@@ -49,6 +49,8 @@ grocery-optimizer/
 3. Sections are ordered by the store’s walking path.
 4. Unknown items go to Other, then the route ends at checkout.
 5. The overhead map draws the route along that store’s walkways. These floor plans are illustrative layouts for each chain and may differ from a specific location.
+6. Choose the shortest route or the standard store order in **Plan route**. Search for products and view shelf bays in **Details**.
+7. Save a specific store location in **Location**, then swap sections or mirror the floor plan. Saved locations stay on the device.
 
 ## Scripts
 
