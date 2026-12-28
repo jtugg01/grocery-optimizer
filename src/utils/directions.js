@@ -1,4 +1,5 @@
 const { buildMapLegs, legManeuver, floorPlans } = require('../engines/floorMap');
+const { detailedSegments, pathFeet, formatDistance } = require('../engines/mapDetails');
 
 function buildDirections(route = [], storeId = null) {
   const legs = storeId && floorPlans[storeId] ? buildMapLegs(storeId, route) : null;
@@ -41,12 +42,16 @@ function buildDirections(route = [], storeId = null) {
       }
     }
 
+    const feet = legs ? pathFeet(storeId, legs[index] || []) : 0;
     return {
       ...step,
       instruction,
       detail,
       maneuver,
       legMinutes: isStart ? 0 : 1,
+      feet,
+      distance: legs && !isStart ? formatDistance(feet) : '',
+      segments: legs ? detailedSegments(storeId, legs, index) : [],
       isStart,
       isEnd
     };
@@ -59,8 +64,11 @@ function summarizeDirections(directions = []) {
     1,
     directions.reduce((sum, step) => sum + (step.legMinutes || 0), 0) + stops.length
   );
+  const feet = directions.reduce((sum, step) => sum + (step.feet || 0), 0);
   return {
     minutes,
+    feet,
+    distance: formatDistance(feet),
     stopCount: stops.length,
     label: `${minutes} min · ${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}`
   };

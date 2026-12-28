@@ -27,7 +27,9 @@ async function persist(state) {
   const payload = {
     lists: state.lists,
     currentListId: state.currentListId,
-    selectedStoreId: state.selectedStoreId
+    selectedStoreId: state.selectedStoreId,
+    storeLocations: state.storeLocations || [],
+    activeLocations: state.activeLocations || {}
   };
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
 }
@@ -36,6 +38,8 @@ export const useGroceryStore = create((set, get) => ({
   lists: [],
   currentListId: null,
   selectedStoreId: null,
+  storeLocations: [],
+  activeLocations: {},
   hydrated: false,
 
   persistState: async () => {
@@ -54,7 +58,9 @@ export const useGroceryStore = create((set, get) => ({
         set({
           lists: Array.isArray(saved.lists) ? saved.lists : [],
           currentListId: saved.currentListId || null,
-          selectedStoreId: saved.selectedStoreId || null
+          selectedStoreId: saved.selectedStoreId || null,
+          storeLocations: Array.isArray(saved.storeLocations) ? saved.storeLocations : [],
+          activeLocations: saved.activeLocations || {}
         });
       }
     } catch (error) {
@@ -165,6 +171,55 @@ export const useGroceryStore = create((set, get) => ({
         list.id === currentListId ? { ...list, storeId } : list
       )
     }));
+    get().persistState();
+  },
+
+  createStoreLocation: (storeId, name) => {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) return null;
+    const location = {
+      id: createId(),
+      storeId,
+      name: trimmed,
+      mirrored: false,
+      assignment: {}
+    };
+    set((state) => ({
+      storeLocations: [...state.storeLocations, location],
+      activeLocations: { ...state.activeLocations, [storeId]: location.id }
+    }));
+    get().persistState();
+    return location;
+  },
+
+  selectStoreLocation: (storeId, locationId) => {
+    set((state) => ({
+      activeLocations: { ...state.activeLocations, [storeId]: locationId || null }
+    }));
+    get().persistState();
+  },
+
+  updateStoreLocation: (locationId, changes) => {
+    set((state) => ({
+      storeLocations: state.storeLocations.map((location) =>
+        location.id === locationId ? { ...location, ...changes } : location
+      )
+    }));
+    get().persistState();
+  },
+
+  deleteStoreLocation: (locationId) => {
+    set((state) => {
+      const location = state.storeLocations.find((entry) => entry.id === locationId);
+      const activeLocations = { ...state.activeLocations };
+      if (location && activeLocations[location.storeId] === locationId) {
+        activeLocations[location.storeId] = null;
+      }
+      return {
+        storeLocations: state.storeLocations.filter((entry) => entry.id !== locationId),
+        activeLocations
+      };
+    });
     get().persistState();
   },
 
