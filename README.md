@@ -8,7 +8,7 @@ A grocery list app that sorts items by a store’s layout and builds a walking r
 - Choose H-E-B, Kroger, Walmart, Aldi, or Costco
 - Categorize items against that store’s own sections
 - Generate a route from entrance to checkout, skipping empty sections
-- Follow a Maps-style directions view with a store map and walking steps
+- Follow a Maps-style directions view with an overhead aisle map for each supported store and walking steps
 - Use a light market-style layout with motion on lists, stores, and route changes
 - Reopen or delete past lists from History
 - Save everything locally on the device
@@ -32,6 +32,7 @@ grocery-optimizer/
 ├── assets/                     # App icons and splash
 ├── src/
 │   ├── data/stores.json        # Store layouts and item maps
+│   ├── data/floorPlans.js      # Overhead floor plans for each store
 │   ├── engines/
 │   │   ├── categoryEngine.js   # Store-specific item matching
 │   │   └── routeOptimizer.js   # Layout-order route builder
@@ -47,6 +48,7 @@ grocery-optimizer/
 2. Matched items are grouped into that store’s layout sections.
 3. Sections are ordered by the store’s walking path.
 4. Unknown items go to Other, then the route ends at checkout.
+5. The overhead map draws the route along that store’s walkways. These floor plans are illustrative layouts for each chain and may differ from a specific location.
 
 ## Scripts
 

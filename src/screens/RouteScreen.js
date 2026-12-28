@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useGroceryStore } from '../store';
+import storesData from '../data/stores.json';
 import { colors, radius } from '../theme';
 import PressableScale from '../components/PressableScale';
 import StoreMap from '../components/StoreMap';
@@ -28,10 +29,19 @@ export default function RouteScreen({ route, navigation }) {
     (currentList?.items || []).filter((item) => item.checked).map((item) => item.id)
   );
 
-  const directions = useMemo(() => buildDirections(summary?.route || []), [summary]);
+  const store = storesData.stores.find((entry) =>
+    summary?.storeId ? entry.id === summary.storeId : entry.name === summary?.storeName
+  );
+  const directions = useMemo(
+    () => buildDirections(summary?.route || [], store?.id),
+    [summary, store]
+  );
   const overview = useMemo(() => summarizeDirections(directions), [directions]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [navigating, setNavigating] = useState(false);
+  const [view, setView] = useState('map');
+  const [selectedSection, setSelectedSection] = useState(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
   const scrollRef = useRef(null);
   const stepOffsets = useRef({});
 
@@ -52,6 +62,10 @@ export default function RouteScreen({ route, navigation }) {
   const total = currentList?.items.length || summary.totalItems;
 
   const scrollToStep = (index) => {
+    if (view === 'map') {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
     const y = stepOffsets.current[index];
     if (typeof y === 'number') {
       scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
@@ -59,6 +73,7 @@ export default function RouteScreen({ route, navigation }) {
   };
 
   const goNext = () => {
+    setSelectedSection(null);
     if (activeIndex < directions.length - 1) {
       const nextIndex = activeIndex + 1;
       setActiveIndex(nextIndex);
@@ -67,6 +82,56 @@ export default function RouteScreen({ route, navigation }) {
     }
     navigation.goBack();
   };
+
+  function renderSelection() {
+    const id = selectedSection || (navigating ? activeStep?.section : null);
+    if (!id) {
+      return (
+        <View style={styles.sheet}>
+          <Text style={styles.sheetTitle}>Your route</Text>
+          <Text style={styles.sheetMeta}>
+            {packed} of {total} packed · Tap any section to see its details
+          </Text>
+        </View>
+      );
+    }
+    const step = directions.find((entry) => entry.section === id);
+    const name = id === 'uncategorized' ? 'Other items' : store?.layout[id]?.name || id;
+    return (
+      <View style={styles.sheet}>
+        <Text style={styles.sheetTitle}>{name}</Text>
+        {step && step.items.length ? (
+          <View style={styles.itemList}>
+            {step.items.map((item) => {
+              const checked = checkedIds.has(item.id);
+              return (
+                <PressableScale
+                  key={item.id}
+                  style={styles.itemRow}
+                  onPress={() => toggleItem(item.id)}
+                >
+                  <Ionicons
+                    name={checked ? 'checkbox' : 'square-outline'}
+                    size={18}
+                    color={checked ? MAPS.green : MAPS.muted}
+                  />
+                  <Text style={[styles.itemName, checked && styles.itemNameChecked]}>{item.name}</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        ) : (
+          <Text style={styles.sheetMeta}>
+            {id === 'entrance'
+              ? 'Your route starts here.'
+              : id === 'checkout'
+                ? 'Your route ends here.'
+                : 'No items on your list in this section.'}
+          </Text>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.shell}>
@@ -87,20 +152,88 @@ export default function RouteScreen({ route, navigation }) {
 
       {navigating && activeStep ? (
         <View style={styles.navBanner}>
-          <Text style={styles.navKicker}>
-            {activeStep.isEnd ? 'Arriving' : `Step ${activeIndex + 1} of ${directions.length}`}
-          </Text>
-          <Text style={styles.navInstruction}>{activeStep.instruction}</Text>
-          <Text style={styles.navDetail}>{activeStep.detail}</Text>
+          <Ionicons name={iconFor(activeStep, false)} size={28} color="#FFFFFF" />
+          <View style={styles.navCopy}>
+            <Text style={styles.navKicker}>
+              {activeStep.isEnd ? 'Arriving' : `Step ${activeIndex + 1} of ${directions.length}`}
+            </Text>
+            <Text style={styles.navInstruction}>{activeStep.instruction}</Text>
+            {view === 'map' && activeStep.items.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bannerItems}>
+                {activeStep.items.map((item) => {
+                  const checked = checkedIds.has(item.id);
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                      aria-checked={checked}
+                      accessibilityLabel={item.name}
+                      onPress={() => toggleItem(item.id)}
+                      style={styles.bannerItem}
+                    >
+                      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={15} color="#FFFFFF" />
+                      <Text style={[styles.navDetail, styles.bannerItemText, checked && styles.bannerItemChecked]}>
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <Text style={styles.navDetail}>{activeStep.detail}</Text>
+            )}
+          </View>
         </View>
       ) : null}
 
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        <StoreMap
-          route={summary.route}
-          activeSection={navigating ? activeStep?.section : summary.route[0]?.section}
-        />
+      <View style={styles.tabs}>
+        {[['map', 'Map', 'map-outline'], ['steps', 'Directions', 'list-outline']].map(([id, label, icon]) => (
+          <Pressable
+            key={id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: view === id }}
+            onPress={() => {
+              setView(id);
+              scrollRef.current?.scrollTo({ y: 0, animated: false });
+            }}
+            style={[styles.tab, view === id && styles.tabActive]}
+          >
+            <Ionicons name={icon} size={16} color={view === id ? MAPS.blue : MAPS.muted} />
+            <Text style={[styles.tabText, view === id && styles.tabTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
 
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
+      >
+        {view === 'map' ? (
+          <>
+            <StoreMap
+              store={store}
+              route={summary.route}
+              activeIndex={activeIndex}
+              navigating={navigating}
+              selectedSection={selectedSection}
+              checkedIds={checkedIds}
+              availableHeight={viewportHeight}
+              onSelectSection={(id) => {
+                const index = directions.findIndex((step) => step.section === id);
+                if (navigating && index >= 0) {
+                  setActiveIndex(index);
+                  setSelectedSection(null);
+                } else {
+                  setSelectedSection(id);
+                }
+              }}
+            />
+            {renderSelection()}
+          </>
+        ) : (
         <View style={styles.sheet}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Directions</Text>
@@ -174,6 +307,7 @@ export default function RouteScreen({ route, navigation }) {
             );
           })}
         </View>
+        )}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -184,6 +318,7 @@ export default function RouteScreen({ route, navigation }) {
               onPress={() => {
                 if (activeIndex === 0) return;
                 const nextIndex = activeIndex - 1;
+                setSelectedSection(null);
                 setActiveIndex(nextIndex);
                 scrollToStep(nextIndex);
               }}
@@ -201,6 +336,7 @@ export default function RouteScreen({ route, navigation }) {
             style={styles.primaryButton}
             onPress={() => {
               setActiveIndex(0);
+              setSelectedSection(null);
               setNavigating(true);
               scrollToStep(0);
             }}
@@ -216,9 +352,12 @@ export default function RouteScreen({ route, navigation }) {
 
 function iconFor(step, done) {
   if (done) return 'checkmark';
-  if (step.maneuver === 'start') return 'ellipse';
-  if (step.maneuver === 'arrive') return 'flag';
-  return 'walk';
+  if (step.isStart) return 'ellipse';
+  if (step.isEnd) return 'flag';
+  if (step.maneuver === 'left') return 'arrow-undo';
+  if (step.maneuver === 'right') return 'arrow-redo';
+  if (step.maneuver === 'around') return 'return-up-back';
+  return 'arrow-up';
 }
 
 const styles = StyleSheet.create({
@@ -272,7 +411,58 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     backgroundColor: MAPS.blue,
     borderRadius: radius.md,
-    padding: 14
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12
+  },
+  navCopy: {
+    flex: 1
+  },
+  bannerItems: {
+    gap: 12,
+    paddingTop: 4
+  },
+  bannerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 2
+  },
+  bannerItemText: {
+    marginTop: 0,
+    textTransform: 'capitalize'
+  },
+  bannerItemChecked: {
+    textDecorationLine: 'line-through'
+  },
+  tabs: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 3,
+    borderRadius: 12,
+    backgroundColor: '#E8EAED'
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 9
+  },
+  tabActive: {
+    backgroundColor: '#FFFFFF'
+  },
+  tabText: {
+    color: MAPS.muted,
+    fontWeight: '600',
+    fontSize: 14
+  },
+  tabTextActive: {
+    color: MAPS.blue
   },
   navKicker: {
     color: '#D2E3FC',
@@ -281,7 +471,7 @@ const styles = StyleSheet.create({
   },
   navInstruction: {
     color: '#FFFFFF',
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700'
   },
   navDetail: {
